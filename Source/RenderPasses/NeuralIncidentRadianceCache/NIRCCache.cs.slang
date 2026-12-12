@@ -8,6 +8,7 @@
 // atomic-free shared-memory gradient reduction.
 
 Texture2D<float4> gTruth;
+RWTexture2D<float4> gResidualAccum; ///< rgb = accumulated truth, a = sample count.
 RWTexture2D<float4> gOutput;
 RWTexture2D<float4> gCacheOut;
 RWTexture2D<float4> gResidualOut;
@@ -25,6 +26,7 @@ cbuffer Params
     uint gHasTruth;
     uint gNumPixels;
     uint gNumGroups;
+    uint gResidualBudget;
 };
 
 static const uint kHidden = 8;
@@ -86,6 +88,16 @@ void main(uint3 tid : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 
         float3 cache;
         evalNetwork(x, z, h, cache);
         float3 truth = gHasTruth != 0 ? gTruth[tid.xy].rgb : analyticRadiance(uv);
+        if (gHasTruth != 0)
+        {
+            // Path-traced sample budget: accumulate truth over frames (rgb sum, alpha count).
+            float4 prev = gResidualAccum[tid.xy];
+            if (prev.a >= float(gResidualBudget))
+                prev = float4(0.f, 0.f, 0.f, 0.f);
+            float4 cur = float4(prev.rgb + truth, prev.a + 1.f);
+            gResidualAccum[tid.xy] = cur;
+            truth = cur.rgb / cur.a;
+        }
         float3 residual = truth - cache;
 
         gCacheOut[tid.xy] = float4(cache, 1.f);

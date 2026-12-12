@@ -194,6 +194,18 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
                 ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess);
         pResidual = mInternalResidual;
     }
+    if (!mResidualAccum || mResidualAccum->getWidth() != width || mResidualAccum->getHeight() != height)
+    {
+        mResidualAccum = mpDevice->createTexture2D(
+            width, height, ResourceFormat::RGBA32Float, 1, 1, nullptr,
+            ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess);
+        mResetResidual = true;
+    }
+    if (mResetResidual)
+    {
+        pRenderContext->clearTexture(mResidualAccum.get());
+        mResetResidual = false;
+    }
 
     const auto& pVBuffer = renderData.getTexture(kInputVBuffer);
     ref<Texture> pTruth = renderData.getTexture(kInputTruth);
@@ -224,6 +236,7 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     var["gCacheOut"] = pCache;
     var["gResidualOut"] = pResidual;
     var["gTruth"] = pTruth;
+    var["gResidualAccum"] = mResidualAccum;
     var["gWeightsIn"] = mWeights[mCurrentWeights];
     var["gWeightsOut"] = mWeights[nextWeights];
     var["gGroupGradients"] = mGroupGradients;
@@ -234,6 +247,7 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     var["Params"]["gHasTruth"] = renderData.getTexture(kInputTruth) ? 1u : 0u;
     var["Params"]["gNumPixels"] = width * height;
     var["Params"]["gNumGroups"] = groupCount;
+    var["Params"]["gResidualBudget"] = std::max(1u, mSettings.residualSamples);
     mpCachePass->execute(pRenderContext, uint3(width, height, 1));
 
     if (training)
@@ -258,6 +272,8 @@ void NeuralIncidentRadianceCache::renderUI(Gui::Widgets& widget)
     {
         widget.slider("Cache samples", mSettings.cacheSamples, 1u, 64u);
         widget.slider("Residual samples", mSettings.residualSamples, 1u, 64u);
+        if (widget.button("Reset residual accumulation"))
+            mResetResidual = true;
         widget.slider("Train interval", mSettings.trainInterval, 1u, 8u);
         widget.slider("Train batch size", mSettings.trainBatchSize, 1024u, 65536u);
         widget.slider("Learning rate", mSettings.learningRate, 1e-5f, 1e-1f);

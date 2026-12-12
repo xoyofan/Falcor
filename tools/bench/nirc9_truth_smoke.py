@@ -7,7 +7,7 @@ def render_graph_NIRCTruth():
     g.addPass(vbuffer, "VBufferRT")
     path_tracer = createPass("PathTracer", {})
     g.addPass(path_tracer, "PathTracer")
-    nirc = createPass("NeuralIncidentRadianceCache", {"enabled": True, "trainInterval": 2})
+    nirc = createPass("NeuralIncidentRadianceCache", {"enabled": True, "trainInterval": 2, "residualSamples": 4})
     g.addPass(nirc, "NIRC")
     tonemap = createPass("ToneMapper", {"autoExposure": False, "exposureCompensation": 1.0})
     g.addPass(tonemap, "ToneMapper")

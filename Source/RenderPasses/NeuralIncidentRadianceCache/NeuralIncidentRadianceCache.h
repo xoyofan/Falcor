@@ -107,6 +107,8 @@ private:
     ref<Texture> mInternalCache;
     ref<Texture> mInternalResidual;
     ref<Texture> mInternalTruth;
+    ref<Texture> mResidualAccum; ///< rgb = accumulated path-traced truth, a = sample count.
+    bool mResetResidual = false;
 
     // Two-Level MC resources (populated once the shaders are added).
     ref<Texture> mCacheEstimate;    ///< Level 1 output g_theta(x).
