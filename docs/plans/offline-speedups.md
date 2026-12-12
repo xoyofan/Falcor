@@ -126,3 +126,8 @@ NRD 降噪提升 +6.48 dB，接近原始 128 spp（33.24 dB），而样本数只
 耗时补充：NRD 32 spp 全程 35.12 s。对比原始 128 spp（19.45 s，33.24 dB）：
 在本机 1080p 下，NRD 32 spp 既更慢又略差（32.90 vs 33.24 dB）。
 结论：离线出图应优先提高 SPP，而不是启用 NRD；NRD 的优势需要更低 SPP 或更好参数才能体现。
+## 11. 第二场景：Cornell Box（1920x1080）
+| SPP | 总耗时 s | 输出 |
+|---|---|---|
+| 128 | 16.24 | offline_1080p_cornell.ToneMapper.dst.128.png（已验证 1920x1080 RGB）|
+对比 Arcade 128 spp（19.45 s）：Cornell Box 约快 16%，因为几何与光源更简单。
