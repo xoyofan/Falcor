@@ -524,7 +524,28 @@ OPT=3 的 Nsight 数据（同会话 base 对照）：adam 23 次 / 8.30 ms / 中
 3. **Phase 6（未做）**：Neural Control Variates。
 4. **工程项（未做）**：融合 adam/ema（评估为低收益，见第 17 节）、更多场景与分辨率验证。
 
-## 20. 局限与下一步
+## 20. Phase 5 进展：神经路径引导
+
+### 已完成
+
+- 编译 `NNPathGuiding.dll`；
+- 补全 `PathGuiding.vcxproj` 中缺失的 `NNPathGuiding.rt.slang` / `NNPathGuiding.slang` 并部署；
+- 修正引导图：`NNPathGuiding` 只接受 `vbuffer`（继承自 PathTracer），仓库自带的 `DummyTracer.py` 使用了不存在的 `posW/normW/...` 输入；
+- 定位并修复网络配置读取失败：`NetworkWithInputEncoding` 硬性要求 `encoding` 为 Composite（读取 `encoding_json["nested"]`），因此把 `Identity` 包成 `Composite`；
+- 发现**多份配置副本**：运行时优先读取 `Shaders\RenderPasses\NNPathGuiding\network_config.json`，只改 `Bin\x64\RenderPasses\...` 不生效。
+
+### 当前阻塞
+
+配置修复后 pass 能成功创建，但首帧渲染时崩溃：
+
+```
+probe exit: -1073741819   (0xC0000005, access violation)
+... BLAS build 完成后崩溃
+```
+
+L2/ReLU 与原始 vMF 两种网络配置都会崩溃，说明问题在 `NNPathGuiding` 的实验性引导/采样代码（vMF 采样或网络输出处理），而不是 JSON 配置。需要调试器或作者后续代码才能继续。
+
+## 21. 局限与下一步
 
 - [ ] 两者未做等质量对比：需要固定参考图，计算相同时间下的 MSE / 相同 MSE 下的时间。
 - [ ] NIRC 的神经网络阶段没有细分事件：可给 `NNLaplacian` 的推理/反向传播加 profiler 标记。
