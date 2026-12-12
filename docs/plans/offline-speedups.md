@@ -89,3 +89,8 @@
 | Material Test | **213.19** | `nirc9_scene_captures\scene_material_n64.ToneMapper.dst.64.png` |
 
 注：16 帧的 Cornell/Bunny 测量（848.6 / 728.1 ms）主要受首帧 JIT 影响，不作为对比依据；表中均为 64 帧结果。不同场景的几何/材质/光源复杂度不同，这些数字用于场景间相对比较，而不是绝对性能。
+## 6. 暖机复测（覆盖第 5 节）
+
+320x180、64 帧、预热一帧后：Cornell 0.867 ms；Bunny 2.712 ms；Material 1.681 ms；Arcade 4.462 ms；Arcade 1280x720 21.305 ms。
+
+并排对比图：nirc9_scene_captures/comparison_320.png

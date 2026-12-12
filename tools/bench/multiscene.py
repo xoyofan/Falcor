@@ -34,9 +34,12 @@ m.clock.pause()
 m.frameCapture.outputDir = outdir
 m.frameCapture.baseFilename = "scene_" + tag
 
+# Warmup: the first frame triggers shader compilation/JIT.
+m.renderFrame()
+
 t0 = time.perf_counter()
 for i in range(frames):
-    m.clock.frame = i + 1
+    m.clock.frame = i + 2
     m.renderFrame()
 elapsed = time.perf_counter() - t0
 
