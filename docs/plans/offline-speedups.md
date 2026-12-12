@@ -95,3 +95,4 @@
 
 并排对比图：nirc9_scene_captures/comparison_320.png
 Arcade 1920x1080：43.29 ms/帧（暖机，64 帧）。
+1080p 缓存质量（cacheVis vs truthVis，63 帧，预算 16）：OPT=1 与 OPT=2 均为 20.547 dB（两次 cacheVis 输出逐字节相同），说明 OPT=2 在 1080p 下同样没有画质回退。
