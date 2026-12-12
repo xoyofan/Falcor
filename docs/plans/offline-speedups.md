@@ -22,7 +22,7 @@
 
 ### 2.1 最划算：OPT=2
 
-- Adam 与 EMA 内核时间减半（Nsda 同会话计数：68 → 34 次，单次中位不变）。
+- Adam 与 EMA 内核时间减半（Nsight 同会话计数：68 → 34 次，单次中位不变）。
 - PSNR 无统计显著损失（34.655 dB）。
 - 对离线出图意味着：**相同画质下每帧更便宜**，可以换成更多 spp 或更高分辨率。
 
@@ -77,3 +77,15 @@
 - [ ] NRD/SVGF 降噪与 NIRC 的组合对比。
 - [ ] 更高分辨率（1920x1080）下的 OPT=2 画质确认。
 - [ ] 场景相关的方差：不同场景下的 PSNR 损失是否一致。
+
+## 5. 多场景出图对比（Falcor 9，320x180，64 帧）
+
+同一渲染图（`VBufferRT -> PathTracer -> NIRC -> ToneMapper`），64 帧：
+
+| 场景 | ms/帧 | 输出图像 |
+|---|---|---|
+| Cornell Box | **139.20** | `nirc9_scene_captures\scene_cornell_n64.ToneMapper.dst.64.png` |
+| Bunny | **114.64** | `nirc9_scene_captures\scene_bunny_n64.ToneMapper.dst.64.png` |
+| Material Test | **213.19** | `nirc9_scene_captures\scene_material_n64.ToneMapper.dst.64.png` |
+
+注：16 帧的 Cornell/Bunny 测量（848.6 / 728.1 ms）主要受首帧 JIT 影响，不作为对比依据；表中均为 64 帧结果。不同场景的几何/材质/光源复杂度不同，这些数字用于场景间相对比较，而不是绝对性能。
