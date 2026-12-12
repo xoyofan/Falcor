@@ -579,11 +579,35 @@ guiding_64.ToneMappingPass.dst.64.png  (102,666 bytes, RGB mean 21.3, max 255)
 | `training_step` API 漂移 | `NNLaplacianCV.cpp(156)`：传入 `GPUMatrix X` 且缺少 `bGraph` 参数；当前签名要求 `NeuralInputData<T>` | 需重写调用 |
 | `inference` API 漂移 | `NNLaplacianCV.cpp(182)`：传入 `GPUMatrix* AddData`；当前签名要求 `FusedOutputData` | 需确认原语义 |
 
-已完成：从 vcxproj 移除两个不存在的源文件条目。剩余问题需要与旧版 tcnn 的 `FusedOutputData` 语义对齐，属于中等偏大的移植工作。
+已完成：从 vcxproj 移除两个不存在的源文件条目，并推断 `FusedOutputData` 语义。
 
-建议下一步二选一：
-1. 继续移植 CV（需要推断 `FusedOutputData.arr0/arr1/arr2` 的用途）；
-2. 转向 Falcor 9 的 NIRC 移植（路线图 Phase 4），把 CV 留作后续。
+### FusedOutputData 语义（当前 tcnn）
+
+| 字段 | 类型 | 用途 |
+|---|---|---|
+| `arr0` | `char*`（内核中视为 `float3*`） | thp（throughput） |
+| `arr1` | `char*`（`uint32_t*`） | mapping |
+| `arr2` | `float*` | 最终输出（在 `inference` 中被覆盖为 `output.data()`） |
+
+### 为什么 CV 不能只改调用
+
+`NNLaplacianCV.cpp` 传入的 `AddData` 来自 `OutputTransformData`：
+
+```
+struct OutputTransformData {
+    float3 normal; float3 incidentDir; float3 viewDir;
+    float roughness; float pdf;
+    float3 diffuseAlbedoInvPi; float3 specAlbedo;
+    float specFactor; float only_cv;
+};
+```
+
+即每元素 19 个 float 的“输出激活附加数据”。当前 `FusedOutputData` 只有 3 个字段，没有承载该缓冲区的入口。因此移植 CV 需要**扩展 fused-output 接口及对应内核**，而不只是调整函数参数。
+
+### 建议
+
+- 暂缓 CV，优先做 Falcor 9 的 NIRC 移植或对齐引导配置；
+- 若继续 CV，需要先设计一个向后兼容的附加输出字段，并同步修改 `fully_fused_mlp.cu` 的融合输出路径与 `NNLaplacianCV`。
 
 ## 22. 局限与下一步
 
