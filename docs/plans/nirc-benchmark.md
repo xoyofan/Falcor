@@ -148,16 +148,34 @@ Mogwai.exe --silent --script F:\project\research\IVD_NIRC\bench.py --logfile ...
 
 另外验证了“低分辨率受 vsync 限制”的假设：**该假设不成立**。一个只含 VBufferRT + ToneMapper 的空图在 640x360 下为 **0.398 ms/帧（2509.6 fps）**，远高于 90 Hz；而 Falcor 的 `DeviceDesc::enableVsync` 默认就是 `false`。因此 320x180 与 640x360 的约 11 ms 是 NIRC pass 的真实成本，不是垂直同步上限。
 
-## 8. 神经网络阶段细分计时（尝试）
+## 8. 神经网络阶段细分计时
 
-`NNLaplacian::fit()` 与 `NNLaplacian::predict()` 中已有 `cudaEventRecord/ElapsedTime` 计时，但被 `#ifdef PROFILER` 包住。启用后遇到阻塞：
+`NNLaplacian::fit()` 与 `NNLaplacian::predict()` 中已有的 `cudaEventRecord/ElapsedTime` 计时已启用，并改为写入 Falcor 日志（`logInfo`）。
+
+### 阻塞与解决
 
 - 直接定义 `PROFILER` 会污染 tiny-cuda-nn 的 NVRTC 编译；
-- 仅在 `NNLaplacian.cpp` 内启用计时块后，运行时 TCNNN 的 JIT 编译报错：
-  `NVRTC error: identifier "__half" is undefined`（`relative_l2_luminance_kernel.h`）；
-- 该错误在 clean rebuild 后出现，即使恢复原始配置与关闭 `IsNRCEnable` 仍复现，属于当前 Falcor 4.4 + tiny-cuda-nn + CUDA 12.6 组合的环境问题，不是计时代码本身。
+- 运行时 tcnn 的 JIT 编译报 `NVRTC error: identifier "__half" is undefined`（`relative_l2_luminance_kernel.h`）；
+- 尝试强制 fp32 会破坏 `fully_fused_mlp.cu` 的显式半精度实例化；改用 `sm_75` 也未解决；
+- **最终解法**：通过环境变量给 NVRTC 预包含真实的 `cuda_fp16.h`（8.3 短路径以避开空格）：
 
-在问题解决前，神经网络开销只能用差值估计（约 7.5 ms/帧，见第 3 节）。下一步可在 Nsight Systems 下采集 CUDA kernel 时间，或先修复 NVRTC/`__half` 的包含顺序问题。
+```bat
+set JITIFY_OPTIONS=--pre-include=C:\PROGRA~1\NVIDIA~2\CUDA\v12.6\include\cuda_fp16.h
+```
+
+### 结果（640x360，Arcade，4 预热 + 16 测量）
+
+cudaEvent 计时，单位 ms：
+
+| 阶段 | 调用次数 | 首次（JIT 预热） | 稳态均值 | 稳态中位数 |
+|---|---|---|---|---|
+| Neural Fit（训练/反向） | 21 | 222.17 | **6.93** | 5.88 |
+| Neural Inference（推理） | 21 | 22.52 | **2.15** | 1.88 |
+| 合计 | | | **9.07** | 8.30 |
+
+交叉验证：光线追踪（Predicting 2.46 + Training 0.15 = 2.61 ms）+ 神经网络 9.07 ms ≈ 11.7 ms，与墙钟 11.3 ms 基本吻合（计时点的 `cudaEventSynchronize` 会轻微改变重叠，±10% 以内）。
+
+结论：**约 9 ms（约 80%）的网络开销中，训练/反向传播约 6.9 ms、推理约 2.2 ms**。优化优先级应是训练（更小的网络、更低的更新频率、FP16/Tensor Core）而不是光线追踪。
 
 ## 9. 局限与下一步
 
