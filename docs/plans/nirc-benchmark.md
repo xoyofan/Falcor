@@ -583,6 +583,15 @@ guiding_64.ToneMappingPass.dst.64.png  (102,666 bytes, RGB mean 21.3, max 255)
 - 单次测量，未做重复；8-bit tone-mapped PNG 上计算 PSNR。
 - 尚未测量引导与 NIRC 组合的收益。
 
+### 代码级发现（为何引导无效）
+
+- 反向 vMF 变换是启用的：`common_device.h` 的 `vmf_transfer_output`（对 mu/kappa/A 分别求导）；
+- 但**前向 vMF 变换被禁用**：`fully_fused_mlp.cu` 中 `apply_vmf` 位于 `if(false)` 块内，`common_device.h` 的 `case Activation::VMF` 也被注释；
+- 因此网络输出的是原始 5 维值，却被直接当作 `(mu, kappa, A)` 使用；`A` 可能为 0 或负数，而 `vMFSample.slang` 的 `sample_GuidingDistribution` 用 `A` 作为混合权重并执行 `while (u.x*totalA >= acc)`，当 `totalA <= 0` 时可能越界读取；
+- 1024 帧滑动窗口 PSNR 不升反降（31.45 → 31.03 → 31.06 → 30.99 dB），与“参数无效/有偏”一致，而不是训练不足。
+
+结论：路径引导在当前仓库代码下是**确定的负结果**，需要作者修复前向 vMF 参数化后才能重新评估。
+
 ## 21. Neural Control Variates（评估）
 
 尝试编译 `DummyNeuralNetworkCV`（未包含在 `Falcor.sln` 中），结论是**目前无法直接构建**：
