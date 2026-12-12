@@ -266,7 +266,48 @@ cudaEvent 计时，单位 ms：
 
 检查 `tiny-cuda-nn/common.h`：`network_precision_t` 默认已经是 `__half`，即当前网络推理/训练已经在使用 FP16 精度。尝试强制 fp32 会导致 `fully_fused_mlp.cu` 的显式半精度实例化编译失败，因此没有可独立切换的“FP16 开关”可做 A/B 对比。若要进一步提速，需要 Tensor Core/FP8 等更深的网络内核改造，而不是简单配置。
 
-## 13. 局限与下一步
+## 13. Nsight Systems 交叉验证
+
+用 Nsight Systems 2025.5.2 对 16 帧 NIRC 采集 CUDA kernel：
+
+```bat
+nsys profile --trace=cuda,nvtx --sample=none --cpuctxsw=none -o nirc_profile -- Mogwai.exe --silent --script bench.py ...
+nsys stats --report cuda_gpu_kern_sum --format table nirc_profile.nsys-rep
+```
+
+### 内核汇总
+
+- 26 个不同内核，CUDA kernel 总时间 **59.41 ms / 16 帧 = 3.71 ms/帧**
+- 按类别：训练相关 **43.0 ms（72.4%）**、推理/混合 **9.59 ms（16.1%）**、其他 **6.82 ms（11.5%）**
+
+Top 内核：
+
+| 内核 | 总时间 ms | 次数 | 占比 |
+|---|---|---|---|
+| `adam_step<__half>` | 24.27 | 68 | 40.8% |
+| `ema_step_half_precision<__half>` | 15.55 | 68 | 26.2% |
+| `cutlass GemmSplitKParallel` | 4.16 | 340 | 7.0% |
+| `tcnn::kernel_grid<__half>` | 3.39 | 85 | 5.7% |
+| `tcnn::kernel_mlp_fused`（前向） | 2.81 | 15 | 4.7% |
+| `tcnn::kernel_grid_backward` | 1.66 | 68 | 2.8% |
+| `tcnn::kernel_mlp_fused`（反向） | 1.16 | 68 | 2.0% |
+| `relative_l2_luminance_loss_lod<__half>` | 0.23 | 68 | 0.4% |
+
+### 与 cudaEvent 的对比
+
+| 指标 | cudaEvent | Nsight |
+|---|---|---|
+| 训练占比 | 6.93 / 9.07 ≈ **76%** | 43.0 / 59.4 ≈ **72%** |
+| 推理占比 | 2.15 / 9.07 ≈ 24% | 9.59 / 59.4 ≈ 16% |
+| 每帧合计 | **9.07 ms** | **3.71 ms** |
+
+结论：
+
+- 两种方法都表明**训练（adam + EMA 更新）是最大开销**，约占 72–76%，推理次之；排序与比例一致。
+- 绝对值不同：Nsight 只统计 kernel 执行时间（3.71 ms/帧），cudaEvent 窗口还包含流同步与等待间隙（9.07 ms/帧），墙钟还包括 D3D12 光线追踪（约 2.6 ms）和 CPU 开销。
+- 若要继续优化，应优先减少训练频率或优化 `adam_step` / `ema_step` 两个内核。
+
+## 14. 局限与下一步
 
 - [ ] 两者未做等质量对比：需要固定参考图，计算相同时间下的 MSE / 相同 MSE 下的时间。
 - [ ] NIRC 的神经网络阶段没有细分事件：可给 `NNLaplacian` 的推理/反向传播加 profiler 标记。
