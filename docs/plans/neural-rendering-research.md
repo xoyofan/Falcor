@@ -33,11 +33,28 @@
 |---|---|---|
 | GPU | RTX 2060 SUPER 8GB (sm_75) | 可跑 NIRC 小配置；训练/高分辨率受限；论文 3080 数据不可直接套用 |
 | Quadro RTX 6000 | 未检测到 | 双卡方案暂不可用，需确认是否在另一台机器 |
-| CUDA | 12.6、13.1 | IVD_NIRC 需要 **CUDA 11.x**，建议安装 11.8 侧装 |
+| CUDA | 12.6、13.1（默认 13.1） | 主项目用 13.1；NIRC 沙箱优先试 12.6，失败再侧装 11.8 |
 | VS | VS2022 Community；已装 v142 / v143 工具集 | Falcor 4.4 需要 v142，已具备 |
 | Windows SDK | 10.0.19041.0 已安装 | 满足 Falcor 4.4 要求 |
 | 磁盘 | F: 332GB / D: 1.3TB 可用 | 足够放下 4.4 依赖、构建和场景 |
 | 当前 Falcor 依赖缓存 | `D:\packman-repo`（Falcor 9 版本） | 不能直接用于 Falcor 4.4，需要独立旧版缓存 |
+
+### CUDA 版本选择（本机实测）
+
+最小 sm_75 内核分别用 v12.6 与 v13.1 编译，并在 RTX 2060 SUPER 上运行成功：
+
+```
+CUDA 12.6: device=NVIDIA GeForce RTX 2060 SUPER cc=7.5 result=42
+CUDA 13.1: device=NVIDIA GeForce RTX 2060 SUPER cc=7.5 result=42
+```
+
+结论：
+
+| 用途 | 选择 | 理由 |
+|---|---|---|
+| Falcor 9 生产构建 | **CUDA 13.1** | 默认 PATH，已成功构建；sm_75 仍受支持 |
+| IVD_NIRC（Falcor 4.4） | **先试 CUDA 12.6** | 本机已装，旧代码兼容性优于 13.1 |
+| 仅当 12.6 编译失败 | CUDA 11.8 侧装 | 项目官方要求，最后手段 |
 
 ### Falcor 4.4 依赖（来自 `Falcor/Source/Falcor/dependencies.xml`）
 
@@ -141,7 +158,7 @@ IVD_NIRC / Falcor 4.4（独立研究沙箱）
 
 任务：
 
-- 侧装 **CUDA 11.8**（保留 12.6/13.1），验证 `nvcc --version` 与 `CUDA_PATH_V11_8`。
+- 优先用现有 **CUDA 12.6** 编译 IVD_NIRC（已实测 12.6/13.1 均支持 2060 的 sm_75）；仅当旧代码无法编译时再侧装 CUDA 11.8。
 - 克隆 `Mishok43/IVD_NIRC` 到独立目录，启用 Git LFS（仓库对 `.exr/.png/.jpeg` 使用 LFS）。
 - 设置独立旧版 Packman 缓存，运行 Falcor 4.4 的依赖引导。
 - 下载 NVAPI R470，放入 `Falcor/Source/Externals/.packman/nvapi`，启用 `_ENABLE_NVAPI 1`。
@@ -352,7 +369,7 @@ IVD_NIRC / Falcor 4.4（独立研究沙箱）
 
 ## 10. 立即可执行（待确认后）
 
-1. 安装 CUDA 11.8（侧装，约 3 GB 下载）。
+1. 用 CUDA 12.6 尝试编译 IVD_NIRC；失败再安装 CUDA 11.8（侧装，约 3 GB 下载）。
 2. 克隆 `IVD_NIRC` 到 `F:\project\research\IVD_NIRC`（含 LFS）。
 3. 运行 Falcor 4.4 依赖引导（独立缓存）。
 4. 放置 NVAPI R470，编译 `Falcor.sln` Release x64。
