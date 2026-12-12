@@ -32,6 +32,7 @@
 namespace
 {
 const char kInputVBuffer[] = "vbuffer";
+const char kInputTruth[] = "truth";
 const char kOutputColor[] = "color";
 const char kOutputCache[] = "cache";
 const char kOutputResidual[] = "residual";
@@ -45,6 +46,7 @@ const char kLearningRate[] = "learningRate";
 
 constexpr uint32_t kHiddenSize = 8;
 constexpr uint32_t kWeightCount = kHiddenSize * 3 + kHiddenSize + 3 * kHiddenSize + 3;
+constexpr uint32_t kHeadParams = 3 * kHiddenSize + 3;
 
 void regNIRCPass(pybind11::module& m)
 {
@@ -86,8 +88,14 @@ void NeuralIncidentRadianceCache::createWeights()
         seed = seed * 1664525u + 1013904223u;
         w = (float(seed >> 8) / float(1u << 24) - 0.5f) * 0.5f;
     }
-    mWeights = mpDevice->createStructuredBuffer(
-        sizeof(float), kWeightCount, ResourceBindFlags::ShaderResource, MemoryType::DeviceLocal, weights.data());
+    mWeights[0] = mpDevice->createStructuredBuffer(
+        sizeof(float), kWeightCount,
+        ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess,
+        MemoryType::DeviceLocal, weights.data());
+    mWeights[1] = mpDevice->createStructuredBuffer(
+        sizeof(float), kWeightCount,
+        ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess,
+        MemoryType::DeviceLocal, weights.data());
 }
 
 void NeuralIncidentRadianceCache::parseProperties(const Properties& props)
@@ -129,6 +137,9 @@ RenderPassReflection NeuralIncidentRadianceCache::reflect(const CompileData& com
     // V-buffer is optional so the pass can run standalone while the cache stages are being ported.
     r.addInput(kInputVBuffer, "V-buffer from a GBuffer/VBuffer pass (optional)")
         .flags(RenderPassReflection::Field::Flags::Optional);
+    r.addInput(kInputTruth, "Path-traced radiance used as the ground truth for the residual (optional)")
+        .format(ResourceFormat::RGBA32Float)
+        .flags(RenderPassReflection::Field::Flags::Optional);
     r.addOutput(kOutputColor, "Two-Level MC estimate (cache + residual)").format(ResourceFormat::RGBA32Float);
     r.addOutput(kOutputCache, "Level 1 neural cache estimate g_theta(x)")
         .format(ResourceFormat::RGBA32Float)
@@ -146,6 +157,11 @@ void NeuralIncidentRadianceCache::compile(RenderContext* pRenderContext, const C
         mpDevice,
         "RenderPasses/NeuralIncidentRadianceCache/NIRCCache.cs.slang",
         "main"
+    );
+    mpUpdatePass = ComputePass::create(
+        mpDevice,
+        "RenderPasses/NeuralIncidentRadianceCache/NIRCCache.cs.slang",
+        "update"
     );
 }
 
@@ -181,17 +197,58 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     }
 
     const auto& pVBuffer = renderData.getTexture(kInputVBuffer);
-    if (pVBuffer)
-        mTrainFrameCounter++;
+    ref<Texture> pTruth = renderData.getTexture(kInputTruth);
+    if (!pTruth)
+    {
+        if (!mInternalTruth)
+            mInternalTruth = mpDevice->createTexture2D(1, 1, ResourceFormat::RGBA32Float);
+        pTruth = mInternalTruth;
+    }
+
+    const bool training = mSettings.enabled && (mTrainFrameCounter % mSettings.trainInterval) == 0;
+    const uint32_t nextWeights = 1 - mCurrentWeights;
+
+    const uint32_t groupsX = (width + 7) / 8;
+    const uint32_t groupsY = (height + 7) / 8;
+    const uint32_t groupCount = groupsX * groupsY;
+    if (!mGroupGradients || mGroupCount != groupCount)
+    {
+        mGroupCount = groupCount;
+        mGroupGradients = mpDevice->createStructuredBuffer(
+            sizeof(float), kHeadParams * groupCount,
+            ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess,
+            MemoryType::DeviceLocal, nullptr);
+    }
 
     auto var = mpCachePass->getRootVar();
     var["gOutput"] = pColor;
     var["gCacheOut"] = pCache;
     var["gResidualOut"] = pResidual;
-    var["gWeights"] = mWeights;
+    var["gTruth"] = pTruth;
+    var["gWeightsIn"] = mWeights[mCurrentWeights];
+    var["gWeightsOut"] = mWeights[nextWeights];
+    var["gGroupGradients"] = mGroupGradients;
     var["Params"]["gResolution"] = uint2(width, height);
     var["Params"]["gHiddenSize"] = kHiddenSize;
+    var["Params"]["gLearningRate"] = mSettings.learningRate;
+    var["Params"]["gTrain"] = training ? 1u : 0u;
+    var["Params"]["gHasTruth"] = renderData.getTexture(kInputTruth) ? 1u : 0u;
+    var["Params"]["gNumPixels"] = width * height;
+    var["Params"]["gNumGroups"] = groupCount;
     mpCachePass->execute(pRenderContext, uint3(width, height, 1));
+
+    if (training)
+    {
+        auto up = mpUpdatePass->getRootVar();
+        up["gWeightsIn"] = mWeights[mCurrentWeights];
+        up["gWeightsOut"] = mWeights[nextWeights];
+        up["gGroupGradients"] = mGroupGradients;
+        up["Params"]["gLearningRate"] = mSettings.learningRate;
+        up["Params"]["gNumGroups"] = groupCount;
+        mpUpdatePass->execute(pRenderContext, uint3(1, 1, 1));
+        mCurrentWeights = nextWeights;
+    }
+    mTrainFrameCounter++;
 }
 
 void NeuralIncidentRadianceCache::renderUI(Gui::Widgets& widget)

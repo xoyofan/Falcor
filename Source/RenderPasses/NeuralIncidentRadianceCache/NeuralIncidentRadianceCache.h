@@ -99,9 +99,14 @@ private:
     Settings mSettings;
 
     ref<ComputePass> mpCachePass;
-    ref<Buffer> mWeights;
+    ref<ComputePass> mpUpdatePass;
+    ref<Buffer> mWeights[2]; ///< Double-buffered cache weights.
+    uint32_t mCurrentWeights = 0;
+    ref<Buffer> mGroupGradients;
+    uint32_t mGroupCount = 0;
     ref<Texture> mInternalCache;
     ref<Texture> mInternalResidual;
+    ref<Texture> mInternalTruth;
 
     // Two-Level MC resources (populated once the shaders are added).
     ref<Texture> mCacheEstimate;    ///< Level 1 output g_theta(x).

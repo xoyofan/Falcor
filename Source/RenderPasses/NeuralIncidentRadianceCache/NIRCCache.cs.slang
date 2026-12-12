@@ -3,46 +3,58 @@
  #
  # SPDX-License-Identifier: BSD-3-Clause
  **************************************************************************/
-// First real NIRC stage: evaluate the level-1 neural cache and combine it with
-// a residual estimate. The residual here is (analytic radiance - cache), which
-// stands in for the path traced residual until the ray tracing stage is wired.
+// NIRC stage 2: level-1 cache evaluation, path-traced residual combination and
+// online training of the output layer (W2, b2) with double-buffered weights and
+// an atomic-free shared-memory gradient reduction.
 
+Texture2D<float4> gTruth;
 RWTexture2D<float4> gOutput;
 RWTexture2D<float4> gCacheOut;
 RWTexture2D<float4> gResidualOut;
 
-StructuredBuffer<float> gWeights;
+StructuredBuffer<float> gWeightsIn;
+RWStructuredBuffer<float> gWeightsOut;
+RWStructuredBuffer<float> gGroupGradients;
 
 cbuffer Params
 {
     uint2 gResolution;
     uint gHiddenSize;
+    float gLearningRate;
+    uint gTrain;
+    uint gHasTruth;
+    uint gNumPixels;
+    uint gNumGroups;
 };
 
 static const uint kHidden = 8;
+static const uint kHeadParams = 3 * kHidden + 3;
 
-float3 evalCache(float3 x)
+groupshared float sGrad[kHeadParams * 64];
+
+void evalHidden(float3 x, out float h[kHidden])
 {
-    // W1: kHidden x 3, b1: kHidden, W2: 3 x kHidden, b2: 3
-    uint o = 0;
-    float h[kHidden];
     for (uint j = 0; j < kHidden; ++j)
     {
-        float v = gWeights[kHidden * 3 + j];
+        float v = gWeightsIn[kHidden * 3 + j];
         for (uint i = 0; i < 3; ++i)
-            v += gWeights[j * 3 + i] * x[i];
+            v += gWeightsIn[j * 3 + i] * x[i];
         h[j] = max(v, 0.f);
     }
-    o = kHidden * 3 + kHidden;
+}
+
+float3 evalHead(float h[kHidden])
+{
+    uint o = kHidden * 3 + kHidden;
     float3 y = float3(0.f);
-    for (uint j2 = 0; j2 < kHidden; ++j2)
+    for (uint j = 0; j < kHidden; ++j)
     {
-        y.x += gWeights[o + 0 * kHidden + j2] * h[j2];
-        y.y += gWeights[o + 1 * kHidden + j2] * h[j2];
-        y.z += gWeights[o + 2 * kHidden + j2] * h[j2];
+        y.x += gWeightsIn[o + 0 * kHidden + j] * h[j];
+        y.y += gWeightsIn[o + 1 * kHidden + j] * h[j];
+        y.z += gWeightsIn[o + 2 * kHidden + j] * h[j];
     }
     uint b2 = o + 3 * kHidden;
-    y += float3(gWeights[b2], gWeights[b2 + 1], gWeights[b2 + 2]);
+    y += float3(gWeightsIn[b2], gWeightsIn[b2 + 1], gWeightsIn[b2 + 2]);
     return max(y, 0.f);
 }
 
@@ -59,20 +71,79 @@ float3 analyticRadiance(float2 uv)
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
-void main(uint3 tid : SV_DispatchThreadID)
+void main(uint3 tid : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 gid : SV_GroupID)
 {
-    if (any(tid.xy >= gResolution))
-        return;
+    const uint t = gtid.y * 8 + gtid.x;
 
-    float2 uv = (float2(tid.xy) + 0.5f) / float2(gResolution);
-    float3 x = float3(uv, 0.5f);
+    for (uint i = t; i < kHeadParams * 64; i += 64)
+        sGrad[i] = 0.f;
+    GroupMemoryBarrierWithGroupSync();
 
-    float3 cache = evalCache(x);
-    float3 truth = analyticRadiance(uv);
-    float3 residual = truth - cache;
+    if (all(tid.xy < gResolution))
+    {
+        float2 uv = (float2(tid.xy) + 0.5f) / float2(gResolution);
+        float3 x = float3(uv, 0.5f);
 
-    gCacheOut[tid.xy] = float4(cache, 1.f);
-    gResidualOut[tid.xy] = float4(residual, 1.f);
-    // Two-Level Monte Carlo: cache estimate + residual estimate.
-    gOutput[tid.xy] = float4(cache + residual, 1.f);
+        float h[kHidden];
+        evalHidden(x, h);
+        float3 cache = evalHead(h);
+        float3 truth = gHasTruth != 0 ? gTruth[tid.xy].rgb : analyticRadiance(uv);
+        float3 residual = truth - cache;
+
+        gCacheOut[tid.xy] = float4(cache, 1.f);
+        gResidualOut[tid.xy] = float4(residual, 1.f);
+        // Two-Level Monte Carlo: cache estimate + residual estimate.
+        gOutput[tid.xy] = float4(cache + residual, 1.f);
+
+        if (gTrain != 0)
+        {
+            // dL/dy for L = mean((cache - truth)^2); only the output head is trained.
+            float3 delta = 2.f * (cache - truth) / float(gNumPixels);
+            for (uint j = 0; j < kHidden; ++j)
+            {
+                sGrad[(0 * kHidden + j) * 64 + t] = delta.x * h[j];
+                sGrad[(1 * kHidden + j) * 64 + t] = delta.y * h[j];
+                sGrad[(2 * kHidden + j) * 64 + t] = delta.z * h[j];
+            }
+            sGrad[(3 * kHidden + 0) * 64 + t] = delta.x;
+            sGrad[(3 * kHidden + 1) * 64 + t] = delta.y;
+            sGrad[(3 * kHidden + 2) * 64 + t] = delta.z;
+        }
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    // Reduce 64 lanes per parameter in shared memory.
+    for (uint stride = 32; stride > 0; stride >>= 1)
+    {
+        for (uint k = t; k < kHeadParams * stride; k += 64)
+        {
+            uint param = k / stride;
+            uint lane = k % stride;
+            sGrad[param * 64 + lane] += sGrad[param * 64 + lane + stride];
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+
+    const uint groupsX = (gResolution.x + 7) / 8;
+    if (t < kHeadParams)
+        gGroupGradients[(gid.y * groupsX + gid.x) * kHeadParams + t] = sGrad[t * 64];
+}
+
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void update(uint3 tid : SV_DispatchThreadID)
+{
+    const uint n = kHidden * 3 + kHidden + 3 * kHidden + 3;
+    const uint headStart = kHidden * 3 + kHidden;
+    for (uint i = tid.x; i < n; i += 64)
+    {
+        float grad = 0.f;
+        if (i >= headStart)
+        {
+            const uint head = i - headStart;
+            for (uint gr = 0; gr < gNumGroups; ++gr)
+                grad += gGroupGradients[gr * kHeadParams + head];
+        }
+        gWeightsOut[i] = gWeightsIn[i] - gLearningRate * grad;
+    }
 }
