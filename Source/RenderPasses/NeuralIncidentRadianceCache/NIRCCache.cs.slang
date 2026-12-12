@@ -129,21 +129,38 @@ void main(uint3 tid : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 
         gGroupGradients[(gid.y * groupsX + gid.x) * kHeadParams + t] = sGrad[t * 64];
 }
 
+groupshared float sSum[kHeadParams * 9];
+
 [shader("compute")]
-[numthreads(64, 1, 1)]
-void update(uint3 tid : SV_DispatchThreadID)
+[numthreads(256, 1, 1)]
+void update(uint3 gtid : SV_GroupThreadID)
 {
-    const uint n = kHidden * 3 + kHidden + 3 * kHidden + 3;
-    const uint headStart = kHidden * 3 + kHidden;
-    for (uint i = tid.x; i < n; i += 64)
+    const uint t = gtid.x;
+
+    for (uint i = t; i < kHeadParams * 9; i += 256)
+        sSum[i] = 0.f;
+    GroupMemoryBarrierWithGroupSync();
+
+    // 9 lanes per head parameter, each reduces a strided subset of groups.
+    const uint param = t % kHeadParams;
+    const uint lane = t / kHeadParams;
+    if (t < kHeadParams * 9)
     {
-        float grad = 0.f;
-        if (i >= headStart)
-        {
-            const uint head = i - headStart;
-            for (uint gr = 0; gr < gNumGroups; ++gr)
-                grad += gGroupGradients[gr * kHeadParams + head];
-        }
-        gWeightsOut[i] = gWeightsIn[i] - gLearningRate * grad;
+        float acc = 0.f;
+        for (uint gr = lane; gr < gNumGroups; gr += 9)
+            acc += gGroupGradients[gr * kHeadParams + param];
+        sSum[param * 9 + lane] = acc;
     }
+    GroupMemoryBarrierWithGroupSync();
+
+    const uint headStart = kHidden * 3 + kHidden;
+    if (t < kHeadParams)
+    {
+        float sum = 0.f;
+        for (uint l = 0; l < 9; ++l)
+            sum += sSum[t * 9 + l];
+        gWeightsOut[headStart + t] = gWeightsIn[headStart + t] - gLearningRate * sum;
+    }
+    if (t < headStart)
+        gWeightsOut[t] = gWeightsIn[t];
 }
