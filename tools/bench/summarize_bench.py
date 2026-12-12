@@ -1,26 +1,20 @@
+import glob
 import json
-import sys
+import os
+import re
 
-for mode in ("nirc", "mpt"):
-    path = rf"F:\project\research\IVD_NIRC\output\bench_{mode}.json"
+print(f"{'mode':<5} {'resolution':<10} {'ms/frame':>9} {'fps':>8} {'train_ms':>9} {'epoch':>6} {'error':>8}")
+for path in sorted(glob.glob(r"F:\project\research\IVD_NIRC\output\bench_*_*x*.json")):
     with open(path) as f:
-        data = json.load(f)
-    print(f"===== {mode} =====")
-    print(f"wall: {data['ms_per_frame']:.3f} ms/frame  {data['fps']:.1f} fps  ({data['measured_frames']} frames)")
-    if 'training_epoch' in data:
-        print(f"training: epoch={data['training_epoch']} error={data['training_error']:.4f}")
-    events = data['profiler']['events']
-    rows = []
-    for name, ev in events.items():
-        if not name.endswith('/gpuTime'):
-            continue
-        stats = ev.get('stats') or {}
-        mean = stats.get('mean')
-        if mean is None:
-            continue
-        rows.append((float(mean), name[:-len('/gpuTime')]))
-    rows.sort(reverse=True)
-    print(f"{'mean ms':>8}  event")
-    for mean, name in rows[:18]:
-        print(f"{mean:8.3f}  {name}")
-    print()
+        d = json.load(f)
+    name = os.path.basename(path)
+    m = re.match(r"bench_(nirc|mpt)_(\d+)x(\d+)\.json", name)
+    mode, w, h = m.group(1), int(m.group(2)), int(m.group(3))
+    events = d['profiler']['events']
+    def mean(ev):
+        return (events.get(ev) or {}).get('stats', {}).get('mean', 0.0) or 0.0
+    train_ms = mean('/onFrameRender/RenderGraphExe::execute()/DummyNeuralNetwork/MegakernelPathTracer::execute()_RayTrace - Training')
+    epoch = d.get('training_epoch', '-')
+    err = d.get('training_error', '-')
+    err_s = f"{err:.4f}" if isinstance(err, float) else str(err)
+    print(f"{mode:<5} {w}x{h:<7} {d['ms_per_frame']:9.3f} {d['fps']:8.1f} {train_ms:9.3f} {str(epoch):>6} {err_s:>8}")

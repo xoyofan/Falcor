@@ -141,11 +141,11 @@ if mode == 'nirc':
 
 m.frameCapture.capture()
 
-outfile = os.path.join(outdir, 'bench_' + mode + '.json')
+outfile = os.path.join(outdir, 'bench_%s_%dx%d.json' % (mode, width, height))
 with open(outfile, 'w') as fh:
     json.dump(result, fh, indent=1)
 
-with open(os.path.join(outdir, 'bench_' + mode + '.txt'), 'w') as fh:
+with open(os.path.join(outdir, 'bench_%s_%dx%d.txt' % (mode, width, height)), 'w') as fh:
     for k in ('mode', 'resolution', 'graph_setup_s', 'scene_load_s', 'warmup_s',
               'measured_total_s', 'ms_per_frame', 'fps', 'training_epoch', 'training_error'):
         if k in result:
