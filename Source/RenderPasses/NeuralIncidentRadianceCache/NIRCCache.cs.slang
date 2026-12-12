@@ -10,6 +10,8 @@
 Texture2D<float4> gTruth;
 RWTexture2D<float4> gResidualAccum; ///< rgb = accumulated truth, a = sample count.
 RWTexture2D<float4> gCountOut;      ///< debug: r = previous count, g = new count.
+RWTexture2D<float4> gCacheVis;      ///< debug: tone-mapped cache estimate.
+RWTexture2D<float4> gTruthVis;      ///< debug: tone-mapped accumulated truth.
 RWTexture2D<float4> gOutput;
 RWTexture2D<float4> gCacheOut;
 RWTexture2D<float4> gResidualOut;
@@ -104,6 +106,8 @@ void main(uint3 tid : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 
 
         gCacheOut[tid.xy] = float4(cache, 1.f);
         gResidualOut[tid.xy] = float4(residual, 1.f);
+        gCacheVis[tid.xy] = float4(cache / (1.f + cache), 1.f);
+        gTruthVis[tid.xy] = float4(truth / (1.f + truth), 1.f);
         // Two-Level Monte Carlo: cache estimate + residual estimate.
         gOutput[tid.xy] = float4(cache + residual, 1.f);
 

@@ -37,6 +37,8 @@ const char kOutputColor[] = "color";
 const char kOutputCache[] = "cache";
 const char kOutputResidual[] = "residual";
 const char kOutputCount[] = "debugCount";
+const char kOutputCacheVis[] = "cacheVis";
+const char kOutputTruthVis[] = "truthVis";
 
 const char kEnabled[] = "enabled";
 const char kCacheSamples[] = "cacheSamples";
@@ -150,6 +152,12 @@ RenderPassReflection NeuralIncidentRadianceCache::reflect(const CompileData& com
     r.addOutput(kOutputCount, "Debug: residual accumulation count (r = prev, g = new)")
         .format(ResourceFormat::RGBA8Unorm)
         .flags(RenderPassReflection::Field::Flags::Optional);
+    r.addOutput(kOutputCacheVis, "Debug: tone-mapped cache estimate")
+        .format(ResourceFormat::RGBA8Unorm)
+        .flags(RenderPassReflection::Field::Flags::Optional);
+    r.addOutput(kOutputTruthVis, "Debug: tone-mapped accumulated truth")
+        .format(ResourceFormat::RGBA8Unorm)
+        .flags(RenderPassReflection::Field::Flags::Optional);
     return r;
 }
 
@@ -219,6 +227,24 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
                 ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess);
         pCount = mInternalCount;
     }
+    ref<Texture> pCacheVis = renderData.getTexture(kOutputCacheVis);
+    if (!pCacheVis)
+    {
+        if (!mInternalCacheVis || mInternalCacheVis->getWidth() != width || mInternalCacheVis->getHeight() != height)
+            mInternalCacheVis = mpDevice->createTexture2D(
+                width, height, ResourceFormat::RGBA8Unorm, 1, 1, nullptr,
+                ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess);
+        pCacheVis = mInternalCacheVis;
+    }
+    ref<Texture> pTruthVis = renderData.getTexture(kOutputTruthVis);
+    if (!pTruthVis)
+    {
+        if (!mInternalTruthVis || mInternalTruthVis->getWidth() != width || mInternalTruthVis->getHeight() != height)
+            mInternalTruthVis = mpDevice->createTexture2D(
+                width, height, ResourceFormat::RGBA8Unorm, 1, 1, nullptr,
+                ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess);
+        pTruthVis = mInternalTruthVis;
+    }
 
     const auto& pVBuffer = renderData.getTexture(kInputVBuffer);
     ref<Texture> pTruth = renderData.getTexture(kInputTruth);
@@ -251,6 +277,8 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     var["gTruth"] = pTruth;
     var["gResidualAccum"] = mResidualAccum;
     var["gCountOut"] = pCount;
+    var["gCacheVis"] = pCacheVis;
+    var["gTruthVis"] = pTruthVis;
     var["gWeightsIn"] = mWeights[mCurrentWeights];
     var["gWeightsOut"] = mWeights[nextWeights];
     var["gGroupGradients"] = mGroupGradients;

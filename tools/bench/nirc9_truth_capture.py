@@ -3,6 +3,7 @@ import os
 from falcor import *
 
 budget = int(os.environ.get("NIRC_RESIDUAL_SAMPLES", "1"))
+learning_rate = float(os.environ.get("NIRC_LEARNING_RATE", "0.001"))
 frames = int(os.environ.get("BENCH_FRAMES", "64"))
 tag = os.environ.get("BENCH_TAG", "")
 capture_all = os.environ.get("BENCH_CAPTURE_ALL", "0") == "1"
@@ -18,7 +19,7 @@ def render_graph():
     g.addPass(path_tracer, "PathTracer")
     nirc = createPass(
         "NeuralIncidentRadianceCache",
-        {"enabled": True, "trainInterval": 2, "residualSamples": budget},
+        {"enabled": True, "trainInterval": 2, "residualSamples": budget, "learningRate": learning_rate},
     )
     g.addPass(nirc, "NIRC")
     tonemap = createPass("ToneMapper", {"autoExposure": False, "exposureCompensation": 1.0})
@@ -29,6 +30,9 @@ def render_graph():
     g.markOutput("ToneMapper.dst")
     if os.environ.get("BENCH_DEBUG_COUNT", "0") == "1":
         g.markOutput("NIRC.debugCount")
+    if os.environ.get("BENCH_DEBUG_CACHE", "0") == "1":
+        g.markOutput("NIRC.cacheVis")
+        g.markOutput("NIRC.truthVis")
     return g
 
 

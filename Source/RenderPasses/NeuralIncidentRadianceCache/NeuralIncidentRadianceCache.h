@@ -108,6 +108,8 @@ private:
     ref<Texture> mInternalResidual;
     ref<Texture> mInternalTruth;
     ref<Texture> mInternalCount;
+    ref<Texture> mInternalCacheVis;
+    ref<Texture> mInternalTruthVis;
     ref<Texture> mResidualAccum; ///< rgb = accumulated path-traced truth, a = sample count.
     bool mResetResidual = false;
 
