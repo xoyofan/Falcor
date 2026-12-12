@@ -2,6 +2,10 @@ import json
 import os
 import time
 
+# Recommended sandbox default: optimizer/EMA update every other training step.
+# An explicitly set environment variable still wins.
+os.environ.setdefault("FALCOR_OPT_INTERVAL", "2")
+
 from falcor import *
 
 mode = os.environ.get('BENCH_MODE', 'nirc')

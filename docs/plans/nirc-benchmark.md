@@ -505,7 +505,26 @@ OPT=3 的 Nsight 数据（同会话 base 对照）：adam 23 次 / 8.30 ms / 中
 - 与 OPT+TRAIN 组合的结论一致：**多项降频叠加会超线性劣化，不推荐组合使用**；
 - 单独使用 OPT=2 仍是质量/成本最佳点，EMA=2 是保留 Adam 时的折中。
 
-## 19. 局限与下一步
+## 19. 推荐配置与剩余路线
+
+### 当前推荐（基于实测）
+
+| 场景 | 配置 | 依据 |
+|---|---|---|
+| 默认研究运行 | `FALCOR_OPT_INTERVAL=2` | PSNR 34.655 dB（320）/ 不劣于基线，Adam+EMA kernel 时间约减半 |
+| 需要保留每步 Adam 更新 | `FALCOR_EMA_INTERVAL=2` | PSNR 34.416 dB（320）、35.412 dB（640），EMA 内核减半 |
+| 不建议 | OPT+TRAIN / OPT+EMA 叠加 | 分别约 32.4 / 31.6 dB，超线性劣化且不稳定 |
+
+`bench.py` 与 `nirc_min.py` 已把 `FALCOR_OPT_INTERVAL=2` 设为默认（shell 中显式设置仍可覆盖）。
+
+### 剩余路线
+
+1. **Phase 4（未做）**：把 NIRC 从 Falcor 4.4 重写/移植到当前 Falcor 9。
+2. **Phase 5（进行中）**：在 `NNPathGuiding` 基础上复现神经路径引导。
+3. **Phase 6（未做）**：Neural Control Variates。
+4. **工程项（未做）**：融合 adam/ema（评估为低收益，见第 17 节）、更多场景与分辨率验证。
+
+## 20. 局限与下一步
 
 - [ ] 两者未做等质量对比：需要固定参考图，计算相同时间下的 MSE / 相同 MSE 下的时间。
 - [ ] NIRC 的神经网络阶段没有细分事件：可给 `NNLaplacian` 的推理/反向传播加 profiler 标记。
