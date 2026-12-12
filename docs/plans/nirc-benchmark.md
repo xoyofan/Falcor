@@ -568,7 +568,24 @@ guiding_64.ToneMappingPass.dst.64.png  (102,666 bytes, RGB mean 21.3, max 255)
 - 单次测量，未做重复；8-bit tone-mapped PNG 上计算 PSNR。
 - 尚未测量引导与 NIRC 组合的收益。
 
-## 21. 局限与下一步
+## 21. Neural Control Variates（评估）
+
+尝试编译 `DummyNeuralNetworkCV`（未包含在 `Falcor.sln` 中），结论是**目前无法直接构建**：
+
+| 问题 | 证据 | 影响 |
+|---|---|---|
+| 缺失 tcnn 源文件 | `cutlass_mlp.cu`、`cutlass_resnet.cu` 在 `tiny-cuda-nn/src` 中不存在 | 工程直接报 MSB3721 |
+| 缺少 `CUDA_INC_DIR` 定义 | `jitify_wrapper.h(93): identifier "CUDA_INC_DIR" is undefined` | 需在 vcxproj 中补充 |
+| `training_step` API 漂移 | `NNLaplacianCV.cpp(156)`：传入 `GPUMatrix X` 且缺少 `bGraph` 参数；当前签名要求 `NeuralInputData<T>` | 需重写调用 |
+| `inference` API 漂移 | `NNLaplacianCV.cpp(182)`：传入 `GPUMatrix* AddData`；当前签名要求 `FusedOutputData` | 需确认原语义 |
+
+已完成：从 vcxproj 移除两个不存在的源文件条目。剩余问题需要与旧版 tcnn 的 `FusedOutputData` 语义对齐，属于中等偏大的移植工作。
+
+建议下一步二选一：
+1. 继续移植 CV（需要推断 `FusedOutputData.arr0/arr1/arr2` 的用途）；
+2. 转向 Falcor 9 的 NIRC 移植（路线图 Phase 4），把 CV 留作后续。
+
+## 22. 局限与下一步
 
 - [ ] 两者未做等质量对比：需要固定参考图，计算相同时间下的 MSE / 相同 MSE 下的时间。
 - [ ] NIRC 的神经网络阶段没有细分事件：可给 `NNLaplacian` 的推理/反向传播加 profiler 标记。
