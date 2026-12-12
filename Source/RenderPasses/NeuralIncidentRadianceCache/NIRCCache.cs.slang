@@ -9,6 +9,7 @@
 
 Texture2D<float4> gTruth;
 RWTexture2D<float4> gResidualAccum; ///< rgb = accumulated truth, a = sample count.
+RWTexture2D<float4> gCountOut;      ///< debug: r = previous count, g = new count.
 RWTexture2D<float4> gOutput;
 RWTexture2D<float4> gCacheOut;
 RWTexture2D<float4> gResidualOut;
@@ -96,6 +97,7 @@ void main(uint3 tid : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 
                 prev = float4(0.f, 0.f, 0.f, 0.f);
             float4 cur = float4(prev.rgb + truth, prev.a + 1.f);
             gResidualAccum[tid.xy] = cur;
+            gCountOut[tid.xy] = float4(prev.a / 64.f, cur.a / 64.f, 0.f, 1.f);
             truth = cur.rgb / cur.a;
         }
         float3 residual = truth - cache;

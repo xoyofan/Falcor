@@ -36,6 +36,7 @@ const char kInputTruth[] = "truth";
 const char kOutputColor[] = "color";
 const char kOutputCache[] = "cache";
 const char kOutputResidual[] = "residual";
+const char kOutputCount[] = "debugCount";
 
 const char kEnabled[] = "enabled";
 const char kCacheSamples[] = "cacheSamples";
@@ -146,6 +147,9 @@ RenderPassReflection NeuralIncidentRadianceCache::reflect(const CompileData& com
     r.addOutput(kOutputResidual, "Level 2 residual estimate f(y) - g_theta(y)")
         .format(ResourceFormat::RGBA32Float)
         .flags(RenderPassReflection::Field::Flags::Optional);
+    r.addOutput(kOutputCount, "Debug: residual accumulation count (r = prev, g = new)")
+        .format(ResourceFormat::RGBA8Unorm)
+        .flags(RenderPassReflection::Field::Flags::Optional);
     return r;
 }
 
@@ -206,6 +210,15 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
         pRenderContext->clearTexture(mResidualAccum.get());
         mResetResidual = false;
     }
+    ref<Texture> pCount = renderData.getTexture(kOutputCount);
+    if (!pCount)
+    {
+        if (!mInternalCount || mInternalCount->getWidth() != width || mInternalCount->getHeight() != height)
+            mInternalCount = mpDevice->createTexture2D(
+                width, height, ResourceFormat::RGBA8Unorm, 1, 1, nullptr,
+                ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess);
+        pCount = mInternalCount;
+    }
 
     const auto& pVBuffer = renderData.getTexture(kInputVBuffer);
     ref<Texture> pTruth = renderData.getTexture(kInputTruth);
@@ -237,6 +250,7 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     var["gResidualOut"] = pResidual;
     var["gTruth"] = pTruth;
     var["gResidualAccum"] = mResidualAccum;
+    var["gCountOut"] = pCount;
     var["gWeightsIn"] = mWeights[mCurrentWeights];
     var["gWeightsOut"] = mWeights[nextWeights];
     var["gGroupGradients"] = mGroupGradients;

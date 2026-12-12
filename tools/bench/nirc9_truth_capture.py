@@ -27,6 +27,8 @@ def render_graph():
     g.addEdge("PathTracer.color", "NIRC.truth")
     g.addEdge("NIRC.color", "ToneMapper.src")
     g.markOutput("ToneMapper.dst")
+    if os.environ.get("BENCH_DEBUG_COUNT", "0") == "1":
+        g.markOutput("NIRC.debugCount")
     return g
 
 
