@@ -17,6 +17,22 @@ nn_on = os.environ.get('BENCH_NN', '1') == '1'
 os.makedirs(outdir, exist_ok=True)
 
 
+def build_null():
+    g = RenderGraph('Null')
+    loadRenderPassLibrary('GBuffer.dll')
+    loadRenderPassLibrary('ToneMapper.dll')
+    loadRenderPassLibrary('ImageUIPresenter.dll')
+    VBufferRT = createPass('VBufferRT', {'samplePattern': SamplePattern(3), 'sampleCount': 1, 'useAlphaTest': True})
+    g.addPass(VBufferRT, 'VBufferRT')
+    ToneMappingPass = createPass('ToneMapper', {'autoExposure': False, 'exposureCompensation': exposure})
+    g.addPass(ToneMappingPass, 'ToneMappingPass')
+    ImageUIPresenter = createPass('ImageUIPresenter')
+    g.addPass(ImageUIPresenter, 'ImageUIPresenter')
+    g.addEdge('VBufferRT.vbuffer', 'ToneMappingPass.src')
+    g.addEdge('ToneMappingPass.dst', 'ImageUIPresenter.src')
+    g.markOutput('ToneMappingPass.dst')
+    return g
+
 def build_nirc():
     g = RenderGraph('NIRC')
     loadRenderPassLibrary('AccumulatePass.dll')
@@ -100,7 +116,7 @@ result = {
 }
 
 t0 = time.perf_counter()
-graph = build_nirc() if mode == 'nirc' else build_mpt()
+graph = build_nirc() if mode == 'nirc' else (build_null() if mode == 'null' else build_mpt())
 try:
     m.addGraph(graph)
 except NameError:

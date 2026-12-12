@@ -146,9 +146,20 @@ Mogwai.exe --silent --script F:\project\research\IVD_NIRC\bench.py --logfile ...
 
 **重要发现**：关闭 `IsNRCEnable` 并没有降低耗时，光线追踪子阶段（Predicting 2.4 ms、Training 0.15 ms）也几乎不变。该开关只影响最终组合/展示，不能作为“无神经网络”的成本基线。
 
-另外，320x180 与 640x360 都约 11 ms（≈90 Hz），与垂直同步上限吻合；低分辨率墙钟时间受 vsync 限制，真实 GPU 成本需在关闭 vsync 或高分辨率下测量。
+另外验证了“低分辨率受 vsync 限制”的假设：**该假设不成立**。一个只含 VBufferRT + ToneMapper 的空图在 640x360 下为 **0.398 ms/帧（2509.6 fps）**，远高于 90 Hz；而 Falcor 的 `DeviceDesc::enableVsync` 默认就是 `false`。因此 320x180 与 640x360 的约 11 ms 是 NIRC pass 的真实成本，不是垂直同步上限。
 
-## 8. 局限与下一步
+## 8. 神经网络阶段细分计时（尝试）
+
+`NNLaplacian::fit()` 与 `NNLaplacian::predict()` 中已有 `cudaEventRecord/ElapsedTime` 计时，但被 `#ifdef PROFILER` 包住。启用后遇到阻塞：
+
+- 直接定义 `PROFILER` 会污染 tiny-cuda-nn 的 NVRTC 编译；
+- 仅在 `NNLaplacian.cpp` 内启用计时块后，运行时 TCNNN 的 JIT 编译报错：
+  `NVRTC error: identifier "__half" is undefined`（`relative_l2_luminance_kernel.h`）；
+- 该错误在 clean rebuild 后出现，即使恢复原始配置与关闭 `IsNRCEnable` 仍复现，属于当前 Falcor 4.4 + tiny-cuda-nn + CUDA 12.6 组合的环境问题，不是计时代码本身。
+
+在问题解决前，神经网络开销只能用差值估计（约 7.5 ms/帧，见第 3 节）。下一步可在 Nsight Systems 下采集 CUDA kernel 时间，或先修复 NVRTC/`__half` 的包含顺序问题。
+
+## 9. 局限与下一步
 
 - [ ] 两者未做等质量对比：需要固定参考图，计算相同时间下的 MSE / 相同 MSE 下的时间。
 - [ ] NIRC 的神经网络阶段没有细分事件：可给 `NNLaplacian` 的推理/反向传播加 profiler 标记。
