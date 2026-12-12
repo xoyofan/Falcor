@@ -94,3 +94,4 @@
 320x180、64 帧、预热一帧后：Cornell 0.867 ms；Bunny 2.712 ms；Material 1.681 ms；Arcade 4.462 ms；Arcade 1280x720 21.305 ms。
 
 并排对比图：nirc9_scene_captures/comparison_320.png
+Arcade 1920x1080：43.29 ms/帧（暖机，64 帧）。
