@@ -46,7 +46,6 @@ const char kLearningRate[] = "learningRate";
 
 constexpr uint32_t kHiddenSize = 8;
 constexpr uint32_t kWeightCount = kHiddenSize * 3 + kHiddenSize + 3 * kHiddenSize + 3;
-constexpr uint32_t kHeadParams = 3 * kHiddenSize + 3;
 
 void regNIRCPass(pybind11::module& m)
 {
@@ -215,7 +214,7 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     {
         mGroupCount = groupCount;
         mGroupGradients = mpDevice->createStructuredBuffer(
-            sizeof(float), kHeadParams * groupCount,
+            sizeof(float), kWeightCount * groupCount,
             ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess,
             MemoryType::DeviceLocal, nullptr);
     }
