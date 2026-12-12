@@ -213,3 +213,7 @@ tools/render/
 1. 落地 Phase 1：`tools/render/render.py` + 参数化 bat。
 2. 用 Arcade 场景做回归基线，记录 preview/standard 耗时。
 3. 再决定 Phase 2 的降噪与 EXR 优先级。
+
+## 9. 相关规划
+
+- [Falcor 神经渲染研究规划（NIRC / Path Guiding / CV）](./neural-rendering-research.md)：独立的研究沙箱与技术路线，与本文件的出图管线规划分开推进。
