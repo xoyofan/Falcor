@@ -8,9 +8,12 @@ mode = os.environ.get('BENCH_MODE', 'nirc')
 outdir = os.environ.get('BENCH_OUTDIR', r'F:\project\research\IVD_NIRC\output')
 scene_path = os.environ.get('BENCH_SCENE', r'F:\project\Falcor\media\Arcade\Arcade.pyscene')
 warmup = int(os.environ.get('BENCH_WARMUP', '32'))
+profile = os.environ.get('BENCH_PROFILE', '1') == '1'
 frames = int(os.environ.get('BENCH_FRAMES', '128'))
 width = int(os.environ.get('BENCH_WIDTH', '640'))
 height = int(os.environ.get('BENCH_HEIGHT', '360'))
+exposure = float(os.environ.get('BENCH_EXPOSURE', '1.0'))
+nn_on = os.environ.get('BENCH_NN', '1') == '1'
 os.makedirs(outdir, exist_ok=True)
 
 
@@ -24,7 +27,7 @@ def build_nirc():
 
     VBufferRT = createPass('VBufferRT', {'samplePattern': SamplePattern(3), 'sampleCount': 16, 'useAlphaTest': True})
     g.addPass(VBufferRT, 'VBufferRT')
-    DummyNeuralNetwork = createPass('DummyNeuralNetwork', {
+    nirc_opts = {
         'params': PathTracerParams(
             samplesPerPixel=1, lightSamplesPerVertex=1, maxBounces=5, maxNonSpecularBounces=5,
             useVBuffer=1, useAlphaTest=1, adjustShadingNormals=0, forceAlphaOne=1,
@@ -35,9 +38,12 @@ def build_nirc():
             rayFootprintMode=0, rayConeMode=2, rayFootprintUseRoughness=0),
         'sampleGenerator': 1,
         'emissiveSampler': EmissiveLightSamplerType(1),
-    })
+    }
+    if not nn_on:
+        nirc_opts['IsNRCEnable'] = False
+    DummyNeuralNetwork = createPass('DummyNeuralNetwork', nirc_opts)
     g.addPass(DummyNeuralNetwork, 'DummyNeuralNetwork')
-    ToneMappingPass = createPass('ToneMapper', {'autoExposure': False, 'exposureCompensation': 1.0})
+    ToneMappingPass = createPass('ToneMapper', {'autoExposure': False, 'exposureCompensation': exposure})
     g.addPass(ToneMappingPass, 'ToneMappingPass')
     AccumulatePass = createPass('AccumulatePass', {'enabled': False})
     g.addPass(AccumulatePass, 'AccumulateFrontBuffer')
@@ -54,26 +60,22 @@ def build_nirc():
 
 def build_mpt():
     g = RenderGraph('MPT')
-    loadRenderPassLibrary('MinimalPathTracer.dll')
+    loadRenderPassLibrary('MegakernelPathTracer.dll')
     loadRenderPassLibrary('GBuffer.dll')
     loadRenderPassLibrary('ToneMapper.dll')
     loadRenderPassLibrary('ImageUIPresenter.dll')
 
-    GBufferRT = createPass('GBufferRT', {})
-    g.addPass(GBufferRT, 'GBufferRT')
-    MPT = createPass('MinimalPathTracer', {})
-    g.addPass(MPT, 'MinimalPathTracer')
-    ToneMappingPass = createPass('ToneMapper', {'autoExposure': False, 'exposureCompensation': 1.0})
+    VBufferRT = createPass('VBufferRT', {'samplePattern': SamplePattern(3), 'sampleCount': 16, 'useAlphaTest': True})
+    g.addPass(VBufferRT, 'VBufferRT')
+    MPT = createPass('MegakernelPathTracer', {})
+    g.addPass(MPT, 'MegakernelPathTracer')
+    ToneMappingPass = createPass('ToneMapper', {'autoExposure': False, 'exposureCompensation': exposure})
     g.addPass(ToneMappingPass, 'ToneMappingPass')
     ImageUIPresenter = createPass('ImageUIPresenter')
     g.addPass(ImageUIPresenter, 'ImageUIPresenter')
 
-    g.addEdge('GBufferRT.posW', 'MinimalPathTracer.posW')
-    g.addEdge('GBufferRT.normW', 'MinimalPathTracer.normalW')
-    g.addEdge('GBufferRT.tangentW', 'MinimalPathTracer.tangentW')
-    g.addEdge('GBufferRT.faceNormalW', 'MinimalPathTracer.faceNormalW')
-    g.addEdge('GBufferRT.viewW', 'MinimalPathTracer.viewW')
-    g.addEdge('MinimalPathTracer.color', 'ToneMappingPass.src')
+    g.addEdge('VBufferRT.vbuffer', 'MegakernelPathTracer.vbuffer')
+    g.addEdge('MegakernelPathTracer.color', 'ToneMappingPass.src')
     g.addEdge('ToneMappingPass.dst', 'ImageUIPresenter.src')
     g.markOutput('ToneMappingPass.dst')
     return g
@@ -110,8 +112,11 @@ m.loadScene(scene_path)
 result['scene_load_s'] = time.perf_counter() - t0
 
 m.frameCapture.outputDir = outdir
-m.frameCapture.baseFilename = 'bench_' + mode
-m.clock.pause()
+m.frameCapture.baseFilename = ('bench_' + mode) if profile else (('cap_%s_nn%d_%dx%d_%d' % (mode, 1 if nn_on else 0, width, height, frames)) + os.environ.get('BENCH_TAG', ''))
+if os.environ.get('BENCH_PAUSE', '1') == '1': m.clock.pause()
+capture_all = os.environ.get('BENCH_CAPTURE_ALL', '0') == '1'
+if capture_all:
+    m.frameCapture.addFrames(m.activeGraph, list(range(1, frames + 1)))
 
 t0 = time.perf_counter()
 for i in range(warmup):
@@ -119,15 +124,19 @@ for i in range(warmup):
     m.renderFrame()
 result['warmup_s'] = time.perf_counter() - t0
 
-m.profiler.enabled = True
-m.profiler.startCapture()
+if profile:
+    m.profiler.enabled = True
+    m.profiler.startCapture()
 t0 = time.perf_counter()
 for i in range(frames):
     m.clock.frame = warmup + i + 1
     m.renderFrame()
 measured = time.perf_counter() - t0
-capture = m.profiler.endCapture()
-m.profiler.enabled = False
+if profile:
+    capture = m.profiler.endCapture()
+    m.profiler.enabled = False
+else:
+    capture = {}
 
 result['measured_total_s'] = measured
 result['ms_per_frame'] = 1000.0 * measured / frames
@@ -139,13 +148,15 @@ if mode == 'nirc':
     result['training_epoch'] = p.training_epoch
     result['training_error'] = p.training_error
 
-m.frameCapture.capture()
+if not capture_all:
+    m.frameCapture.capture()
 
-outfile = os.path.join(outdir, 'bench_%s_%dx%d.json' % (mode, width, height))
+suffix = ('%s_nn%d_%dx%d' % (mode, 1 if nn_on else 0, width, height)) if profile else ('%s_nn%d_%dx%d_%d' % (mode, 1 if nn_on else 0, width, height, frames))
+outfile = os.path.join(outdir, 'bench_%s.json' % suffix)
 with open(outfile, 'w') as fh:
     json.dump(result, fh, indent=1)
 
-with open(os.path.join(outdir, 'bench_%s_%dx%d.txt' % (mode, width, height)), 'w') as fh:
+with open(os.path.join(outdir, 'bench_%s.txt' % suffix), 'w') as fh:
     for k in ('mode', 'resolution', 'graph_setup_s', 'scene_load_s', 'warmup_s',
               'measured_total_s', 'ms_per_frame', 'fps', 'training_epoch', 'training_error'):
         if k in result:
