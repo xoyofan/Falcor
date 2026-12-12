@@ -37,6 +37,37 @@ def build_null():
     g.markOutput('ToneMappingPass.dst')
     return g
 
+def build_guiding():
+    g = RenderGraph('Guiding')
+    loadRenderPassLibrary('AccumulatePass.dll')
+    loadRenderPassLibrary('GBuffer.dll')
+    loadRenderPassLibrary('ToneMapper.dll')
+    loadRenderPassLibrary('NNPathGuiding.dll')
+    loadRenderPassLibrary('ImageUIPresenter.dll')
+    AccumulatePass = createPass('AccumulatePass', {'enabled': False})
+    g.addPass(AccumulatePass, 'AccumulatePass')
+    ToneMappingPass = createPass('ToneMapper', {'autoExposure': False, 'exposureCompensation': exposure})
+    g.addPass(ToneMappingPass, 'ToneMappingPass')
+    GBufferRT = createPass('GBufferRT', {'forceCullMode': False, 'cull': CullMode.CullBack, 'samplePattern': SamplePattern.Stratified, 'sampleCount': 16})
+    g.addPass(GBufferRT, 'GBufferRT')
+    NNPathGuiding = createPass('NNPathGuiding', {'params': PathTracerParams(useVBuffer=0, useNEE=0)})
+    g.addPass(NNPathGuiding, 'NNPathGuiding')
+    g.addEdge('GBufferRT.vbuffer', 'NNPathGuiding.vbuffer')
+    g.addEdge('GBufferRT.posW', 'NNPathGuiding.posW')
+    g.addEdge('GBufferRT.normW', 'NNPathGuiding.normalW')
+    g.addEdge('GBufferRT.tangentW', 'NNPathGuiding.tangentW')
+    g.addEdge('GBufferRT.faceNormalW', 'NNPathGuiding.faceNormalW')
+    g.addEdge('GBufferRT.viewW', 'NNPathGuiding.viewW')
+    g.addEdge('GBufferRT.diffuseOpacity', 'NNPathGuiding.mtlDiffOpacity')
+    g.addEdge('GBufferRT.specRough', 'NNPathGuiding.mtlSpecRough')
+    g.addEdge('GBufferRT.emissive', 'NNPathGuiding.mtlEmissive')
+    g.addEdge('GBufferRT.matlExtra', 'NNPathGuiding.mtlParams')
+    g.addEdge('NNPathGuiding.color', 'AccumulatePass.input')
+    g.addEdge('AccumulatePass.output', 'ToneMappingPass.src')
+    g.markOutput('ToneMappingPass.dst')
+    return g
+
+
 def build_nirc():
     g = RenderGraph('NIRC')
     loadRenderPassLibrary('AccumulatePass.dll')
@@ -120,7 +151,7 @@ result = {
 }
 
 t0 = time.perf_counter()
-graph = build_nirc() if mode == 'nirc' else (build_null() if mode == 'null' else build_mpt())
+graph = (build_nirc() if mode == 'nirc' else build_null() if mode == 'null' else build_guiding() if mode == 'guiding' else build_mpt())
 try:
     m.addGraph(graph)
 except NameError:
