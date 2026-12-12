@@ -534,16 +534,26 @@ OPT=3 的 Nsight 数据（同会话 base 对照）：adam 23 次 / 8.30 ms / 中
 - 定位并修复网络配置读取失败：`NetworkWithInputEncoding` 硬性要求 `encoding` 为 Composite（读取 `encoding_json["nested"]`），因此把 `Identity` 包成 `Composite`；
 - 发现**多份配置副本**：运行时优先读取 `Shaders\RenderPasses\NNPathGuiding\network_config.json`，只改 `Bin\x64\RenderPasses\...` 不生效。
 
-### 当前阻塞
+### 当前状态：可运行
 
-配置修复后 pass 能成功创建，但首帧渲染时崩溃：
+修复后 pass 能创建并渲染 64 帧（320x180，Arcade），输出：
 
 ```
-probe exit: -1073741819   (0xC0000005, access violation)
-... BLAS build 完成后崩溃
+guiding_64.ToneMappingPass.dst.64.png  (102,666 bytes, RGB mean 21.3, max 255)
 ```
 
-L2/ReLU 与原始 vMF 两种网络配置都会崩溃，说明问题在 `NNPathGuiding` 的实验性引导/采样代码（vMF 采样或网络输出处理），而不是 JSON 配置。需要调试器或作者后续代码才能继续。
+继续修复的问题：
+
+1. **`posW` 输入未声明**：`execute()` 第 162 行直接读取 `renderData["posW"]`，但基类没有该输入，导致空指针访问（0xC0000005）。已在 `NNPathGuiding::reflect()` 中补上 `addInput("posW")`，并连接 `GBufferRT.posW`。
+2. **`generateShadowRay` 参数不匹配**：`NNPathGuiding.slang` 按旧版签名调用（9 个参数），当前 `PathTracerHelpers.slang` 需要 14 个。已补上 `dirTriangleHit / OutLe / misWeight / Thp / realValid` 局部变量。
+3. 网络配置必须是 `Composite` 编码（`NetworkWithInputEncoding` 读取 `encoding_json["nested"]`）。
+4. 配置有多份副本，运行时优先读取 `Shaders\RenderPasses\NNPathGuiding\network_config.json`，需保持同步。
+5. NVRTC 需要预先包含 `cuda_fp16.h`（`JITIFY_OPTIONS`，见第 8 节）。
+
+### 限制
+
+- 当前图像噪声较大（1 spp 路径追踪 + 引导，64 帧未做降噪/累积）。
+- 尚未测量引导的 PSNR、耗时或与 NIRC 的组合收益。
 
 ## 21. 局限与下一步
 

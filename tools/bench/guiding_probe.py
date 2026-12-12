@@ -24,6 +24,7 @@ def render_graph_Guiding():
     NNPathGuiding = createPass('NNPathGuiding', {})
     g.addPass(NNPathGuiding, "NNPathGuiding")
     g.addEdge("GBufferRT.vbuffer", "NNPathGuiding.vbuffer")
+    g.addEdge("GBufferRT.posW", "NNPathGuiding.posW")
     g.addEdge("NNPathGuiding.color", "AccumulatePass.input")
     g.addEdge("AccumulatePass.output", "ToneMappingPass.src")
     g.markOutput("ToneMappingPass.dst")
