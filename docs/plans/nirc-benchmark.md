@@ -519,7 +519,10 @@ OPT=3 的 Nsight 数据（同会话 base 对照）：adam 23 次 / 8.30 ms / 中
 
 ### 剩余路线
 
-1. **Phase 4（未做）**：把 NIRC 从 Falcor 4.4 重写/移植到当前 Falcor 9。
+1. **Phase 4（进行中）**：Falcor 9 NIRC pass 已建立
+   `Source/RenderPasses/NeuralIncidentRadianceCache`，实现第一个真实计算阶段
+   （Level-1 缓存 MLP + 残差组合）。RTX 2060 实测：320x180 **0.208 ms/帧**（4805 fps）、
+   1280x720 **0.412 ms/帧**（2430 fps），16 预热 + 128 测量。缓存训练与真实路径追踪残差仍待实现。
 2. **Phase 5（进行中）**：在 `NNPathGuiding` 基础上复现神经路径引导。
 3. **Phase 6（未做）**：Neural Control Variates。
 4. **工程项（未做）**：融合 adam/ema（评估为低收益，见第 17 节）、更多场景与分辨率验证。

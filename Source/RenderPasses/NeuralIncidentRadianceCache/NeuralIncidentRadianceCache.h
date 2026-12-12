@@ -94,8 +94,14 @@ public:
 
 private:
     void parseProperties(const Properties& props);
+    void createWeights();
 
     Settings mSettings;
+
+    ref<ComputePass> mpCachePass;
+    ref<Buffer> mWeights;
+    ref<Texture> mInternalCache;
+    ref<Texture> mInternalResidual;
 
     // Two-Level MC resources (populated once the shaders are added).
     ref<Texture> mCacheEstimate;    ///< Level 1 output g_theta(x).
