@@ -36,6 +36,8 @@ const char kInputTruth[] = "truth";
 const char kInputRoughness[] = "roughness";
 const char kInputNormal[] = "normalW";
 const char kInputView[] = "viewW";
+const char kInputPosW[] = "posW";
+const char kOutputVis[] = "visOut";
 const char kOutputColor[] = "color";
 const char kOutputCache[] = "cache";
 const char kOutputResidual[] = "residual";
@@ -226,6 +228,11 @@ RenderPassReflection NeuralIncidentRadianceCache::reflect(const CompileData& com
         .flags(RenderPassReflection::Field::Flags::Optional);
     r.addInput(kInputView, "View direction used for the reflection direction (optional)")
         .flags(RenderPassReflection::Field::Flags::Optional);
+    r.addInput(kInputPosW, "World position used to trace cache-sampled visibility rays (optional)")
+        .flags(RenderPassReflection::Field::Flags::Optional);
+    r.addOutput(kOutputVis, "Debug: cache-sampled visibility (r) and pdf (g)")
+        .format(ResourceFormat::RGBA8Unorm)
+        .flags(RenderPassReflection::Field::Flags::Optional);
     r.addOutput(kOutputColor, "Two-Level MC estimate (cache + residual)").format(ResourceFormat::RGBA32Float);
     r.addOutput(kOutputCache, "Level 1 neural cache estimate g_theta(x)")
         .format(ResourceFormat::RGBA32Float)
@@ -274,7 +281,7 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     {
         DefineList defines;
         if (mpScene)
-            defines.add(mpScene->getHitInfo().getDefines());
+            defines.add(mpScene->getSceneDefines());
         mpCachePass = ComputePass::create(
             mpDevice, "RenderPasses/NeuralIncidentRadianceCache/NIRCCache.cs.slang", "main", defines);
         mpUpdatePass = ComputePass::create(
@@ -349,6 +356,20 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
             mInternalVBuffer = mpDevice->createTexture2D(1, 1, ResourceFormat::RGBA32Uint);
         pVBuffer = mInternalVBuffer;
     }
+    ref<Texture> pPosW = renderData.getTexture(kInputPosW);
+    if (!pPosW)
+    {
+        if (!mInternalPosW)
+            mInternalPosW = mpDevice->createTexture2D(1, 1, ResourceFormat::RGBA32Float);
+        pPosW = mInternalPosW;
+    }
+    ref<Texture> pVisOut = renderData.getTexture(kOutputVis);
+    if (!pVisOut)
+    {
+        if (!mInternalVisOut)
+            mInternalVisOut = mpDevice->createTexture2D(1, 1, ResourceFormat::RGBA8Unorm);
+        pVisOut = mInternalVisOut;
+    }
     ref<Texture> pTruth = renderData.getTexture(kInputTruth);
     if (!pTruth)
     {
@@ -405,6 +426,8 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     var["gVBuffer"] = pVBuffer;
     var["gMeshFeatures"] = mMeshFeatures;
     var["gFeatureGradients"] = mFeatureGradients;
+    var["gPosW"] = pPosW;
+    var["gVisOut"] = pVisOut;
     var["gResidualAccum"] = mResidualAccum;
     var["gCountOut"] = pCount;
     var["gCacheVis"] = pCacheVis;
@@ -426,6 +449,11 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     var["Params"]["gHasVBuffer"] = renderData.getTexture(kInputVBuffer) ? 1u : 0u;
     var["Params"]["gFeatureCount"] = kMeshFeatureCount * 4;
     var["Params"]["gFeatureLearningRate"] = lr;
+    var["Params"]["gHasPos"] = renderData.getTexture(kInputPosW) ? 1u : 0u;
+    var["Params"]["gFrameSeed"] = mTrainFrameCounter;
+    var["Params"]["gSampleKappa"] = 10.f;
+    if (mpScene)
+        mpScene->bindShaderDataForRaytracing(pRenderContext, var["gScene"]);
     mpCachePass->execute(pRenderContext, uint3(width, height, 1));
 
     if (training)

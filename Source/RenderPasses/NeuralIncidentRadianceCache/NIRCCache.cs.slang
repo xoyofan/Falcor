@@ -8,11 +8,14 @@
 // atomic-free shared-memory gradient reduction.
 
 import Scene.HitInfo;
+import Scene.RaytracingInline;
 
 Texture2D<float4> gTruth;
 Texture2D<float4> gRoughness;
 Texture2D<float4> gNormal;
 Texture2D<float4> gViewDir;
+Texture2D<float4> gPosW;
+RWTexture2D<float4> gVisOut;
 Texture2D<uint4> gVBuffer;
 RWStructuredBuffer<float> gMeshFeatures;
 RWStructuredBuffer<int> gFeatureGradients;
@@ -41,6 +44,9 @@ cbuffer Params
     uint gRelativeLoss;
     uint gHasRoughness;
     uint gHasSpec;
+    uint gHasPos;
+    uint gFrameSeed;
+    float gSampleKappa;
     uint gHasVBuffer;
     uint gFeatureCount;
     float gFeatureLearningRate;
@@ -48,6 +54,7 @@ cbuffer Params
 
 static const uint kHidden = 8;
 static const uint kInputDim = 9; // uv.xy, roughness, reflection dir.xy, mesh features
+static const float kPi = 3.14159265358979323846f;
 static const uint kNumParams = kHidden * kInputDim + kHidden + 3 * kHidden + 3;
 
 groupshared float sGrad[kNumParams * 64];
@@ -73,6 +80,35 @@ void evalNetwork(float x[kInputDim], out float z[kHidden], out float h[kHidden],
     uint b2 = o + 3 * kHidden;
     y += float3(gWeightsIn[b2], gWeightsIn[b2 + 1], gWeightsIn[b2 + 2]);
     y = max(y, 0.f);
+}
+
+float uniform01(uint i, uint salt)
+{
+    uint h = (i + gFrameSeed * 9781u) * 747796405u + salt * 2891336453u;
+    h = ((h >> ((h >> 28) + 4)) ^ h) * 277803737u;
+    h = (h >> 22) ^ h;
+    return float(h) / 4294967296.0f;
+}
+
+float pdfVmf(float3 mu, float kappa, float3 x)
+{
+    if (kappa == 0.f)
+        return 0.25f / kPi;
+    return kappa / ((2.f * kPi) * (1.f - exp(-2.f * kappa))) * exp(kappa * (dot(mu, x) - 1.f));
+}
+
+float3 sampleVmf(float3 mu, float kappa, float2 u, out float pdf)
+{
+    const float u1 = max(u.x, 1e-7f);
+    const float tmp = 1.f - ((u1 - 1.f) / u1) * exp(-2.f * kappa);
+    const float w = clamp(1.f + (log(u1) + log(tmp)) / kappa, -1.f, 1.f);
+    const float2 circ = float2(cos(2.f * kPi * u.y), sin(2.f * kPi * u.y)) * sqrt(max(0.f, 1.f - w * w));
+    const float3 up = abs(mu.z) < 0.999f ? float3(0.f, 0.f, 1.f) : float3(1.f, 0.f, 0.f);
+    const float3 t = normalize(cross(up, mu));
+    const float3 b = cross(mu, t);
+    const float3 dir = normalize(circ.x * t + circ.y * b + w * mu);
+    pdf = pdfVmf(mu, kappa, dir);
+    return dir;
 }
 
 float3 analyticRadiance(float2 uv)
@@ -106,6 +142,18 @@ void main(uint3 tid : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 
         float3 refl = reflect(normalize(gViewDir[tid.xy].xyz), normalize(gNormal[tid.xy].xyz));
         x[3] = gHasSpec != 0 ? refl.x : 0.f;
         x[4] = gHasSpec != 0 ? refl.y : 0.f;
+        if (gHasPos != 0 && gHasSpec != 0)
+        {
+            const uint idx = tid.x + tid.y * gResolution.x;
+            const float3 origin = gPosW[tid.xy].xyz + normalize(gNormal[tid.xy].xyz) * 1e-3f;
+            const float kappa = max(gSampleKappa, 1e-3f);
+            float pdf;
+            const float3 dir = sampleVmf(normalize(refl), kappa, float2(uniform01(idx, 1), uniform01(idx, 2)), pdf);
+            Ray ray = Ray(origin, dir, 0.f, 1e27f);
+            SceneRayQuery<0> rayQuery;
+            const bool visible = rayQuery.traceVisibilityRay(ray);
+            gVisOut[tid.xy] = float4(visible ? 1.f : 0.f, clamp(pdf * 0.1f, 0.f, 1.f), 0.f, 1.f);
+        }
         uint hitPrim = 0;
         if (gHasVBuffer != 0)
         {
