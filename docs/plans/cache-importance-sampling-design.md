@@ -74,3 +74,4 @@ Same-time PSNR at 320x180, 64 frames vs a 256-frame unguided reference: unguided
 Final benchmark vs a 1024-frame reference: 256 frames unguided 38.355 dB vs guided+trained 37.659 dB (-0.70); 64 frames 32.317 vs 31.745 (-0.57). The cache guide does not reduce variance yet.
 Cache LR tuning: 3e-3 gives 31.577 dB at 64 frames (worse than 1e-3's 31.745 dB, still below the 32.317 dB unguided baseline).
 Strict MIS balance weighting: 30.202 dB at 64 frames (worse than the heuristic alpha at 31.745 dB and the unguided 32.317 dB baseline).
+Hidden-layer aligned guide: 29.528 dB at 64 frames (worse). All cache-guided variants remain below the 32.317 dB unguided baseline.

@@ -429,26 +429,31 @@ struct PathTracer
             // alpha is computed from the BSDF and cache pdfs after the cache evaluation below.
             const float3 nrm = sd.frame.N;
             const float3 p = (sd.posW - gNIRCBBMin) / max(gNIRCBBMax - gNIRCBBMin, 1e-6f) * 2.f - 1.f;
+            float xin[6] = {p.x, p.y, p.z, nrm.x, nrm.y, nrm.z};
+            float hid[8];
+            for (uint j = 0; j < 8; ++j)
+            {
+                float v = gNIRCWeights[48 + j];
+                for (uint i = 0; i < 6; ++i)
+                    v += gNIRCWeights[j * 6 + i] * xin[i];
+                hid[j] = max(v, 0.f);
+            }
             float muRaw[3] = {0.f, 0.f, 0.f};
             float kr = 0.f;
             float ar = 0.f;
-            for (uint k = 0; k < 3; ++k)
+            for (uint j2 = 0; j2 < 8; ++j2)
             {
-                for (uint i = 0; i < 6; ++i)
-                {
-                    const float xi = (i < 3) ? p[i] : nrm[i - 3];
-                    muRaw[k] += gNIRCWeights[k * 6 + i] * xi;
-                }
-                muRaw[k] += gNIRCWeights[30 + k];
+                muRaw[0] += gNIRCWeights[56 + 0 * 8 + j2] * hid[j2];
+                muRaw[1] += gNIRCWeights[56 + 1 * 8 + j2] * hid[j2];
+                muRaw[2] += gNIRCWeights[56 + 2 * 8 + j2] * hid[j2];
+                kr += gNIRCWeights[56 + 3 * 8 + j2] * hid[j2];
+                ar += gNIRCWeights[56 + 4 * 8 + j2] * hid[j2];
             }
-            for (uint i2 = 0; i2 < 6; ++i2)
-            {
-                const float xi = (i2 < 3) ? p[i2] : nrm[i2 - 3];
-                kr += gNIRCWeights[18 + i2] * xi;
-                ar += gNIRCWeights[24 + i2] * xi;
-            }
-            kr += gNIRCWeights[33];
-            ar += gNIRCWeights[34];
+            muRaw[0] += gNIRCWeights[96];
+            muRaw[1] += gNIRCWeights[97];
+            muRaw[2] += gNIRCWeights[98];
+            kr += gNIRCWeights[99];
+            ar += gNIRCWeights[100];
             const float3 mu = normalize(float3(muRaw[0], muRaw[1], muRaw[2]) + 1e-6f);
             const float kappa = max(kr, 0.f) * max(kr, 0.f) + 0.1f;
             const float pCache0 = pdfVmf(mu, kappa, result.wo);
