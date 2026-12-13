@@ -19,7 +19,9 @@ I = E_p[ f(x) / p(x) ]
 | 路线 | 做法 | 评价 |
 |---|---|---|
 | A | 修改 PathTracer，接受外部引导 PDF | 改动生产代码、易回归 |
-| B | NIRC 内自建 RT program | 隔离在插件内，**推荐** |
+| B | NIRC 内自建 RT program | 隔离在插件内，但需重写 scheduler/材质系统 |
+
+> 实施时的新发现：PathTracer 的 `rayGen` 只是 `gScheduler.run(pixel)`，路径循环与材质求值都在 `PathTracer.slang` 的 scheduler 中。路线 B 需要重写整套 scheduler 与材质系统；路线 A 可复用，只需在散射处注入引导分布并调整 MIS。**因此改为推荐 A。**
 
 ## 3. 阶段
 
