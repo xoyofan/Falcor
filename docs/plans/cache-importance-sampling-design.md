@@ -55,4 +55,7 @@ I = E_p[ f(x) / p(x) ]
 
 ## 7. 下一步
 
-Phase 2：`NIRCCache.cs.slang` 输出 5 维 vMF 参数、显式前向变换、vMF loss 训练。
+顺序修正：vMF loss 需要每个路径顶点的方向样本，因此必须先实现 RT program 收集样本，再训练 vMF 头。
+
+Phase 3（先）：NIRC RT program 收集方向样本。
+Phase 2（后）：`NIRCCache.cs.slang` 输出 5 维 vMF 参数、显式前向变换、vMF loss 训练。
