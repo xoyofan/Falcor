@@ -79,3 +79,4 @@ vMF head validation: gradient check matches finite differences; on a synthetic t
 Guide-vs-sample diagnostic: mean dot = 0 (inconclusive; likely a readback or head-evaluation issue in the diagnostic itself, since the shader-side mixture does produce different images).
 With LR decay 0.99 the guide-vs-sample dot stays positive over 255 frames (0.127 / 0.129 / 0.072) instead of going negative (-0.10), but the alignment remains weak (cos <= 0.34).
 NEE/MIS benchmark (guided+training, 64 frames vs 256-frame reference): NEE on 31.745 dB, NEE off 13.749 dB. NEE/MIS is essential and working within the guiding mixture; the guided sampler still trails the 32.317 dB unguided baseline.
+Using the real scene bounds for position normalization (instead of fixed +/-100): guide-vs-sample mean dot at frame 64 is 0.158. Previous runs: 0.255 (fixed bounds), 0.127-0.342 (with LR decay). The change is within run variance and does not clearly improve alignment.

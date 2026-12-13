@@ -671,8 +671,8 @@ void PathTracer::execute(RenderContext* pRenderContext, const RenderData& render
         tv["gSampleCount"] = mNIRCCounter;
         tv["gWeights"] = mNIRCWeights;
         tv["gGradFixed"] = mNIRCGradFixed;
-        tv["Params"]["gBbMin"] = float3(-100.f);
-        tv["Params"]["gBbMax"] = float3(100.f);
+        tv["Params"]["gBbMin"] = mpScene->getSceneBounds().minPoint;
+        tv["Params"]["gBbMax"] = mpScene->getSceneBounds().maxPoint;
         const float nircLr = std::getenv("FALCOR_NIRC_LR") ? (float)std::atof(std::getenv("FALCOR_NIRC_LR")) : 1e-3f;
         const float decay = std::getenv("FALCOR_LR_DECAY") ? (float)std::atof(std::getenv("FALCOR_LR_DECAY")) : 1.f;
         const float lr = nircLr * std::pow(decay, float(mNIRCDebugCounter));
@@ -718,7 +718,13 @@ void PathTracer::execute(RenderContext* pRenderContext, const RenderData& render
             for (uint32_t i = 0; i < n; ++i)
             {
                 const float* s = samples + i * 12u;
-                float p3[3] = {s[0] / 100.f, s[1] / 100.f, s[2] / 100.f};
+                const float3 bbMin = mpScene->getSceneBounds().minPoint;
+                const float3 bbMax = mpScene->getSceneBounds().maxPoint;
+                float p3[3] = {
+                    (s[0] - bbMin.x) / std::max(bbMax.x - bbMin.x, 1e-6f) * 2.f - 1.f,
+                    (s[1] - bbMin.y) / std::max(bbMax.y - bbMin.y, 1e-6f) * 2.f - 1.f,
+                    (s[2] - bbMin.z) / std::max(bbMax.z - bbMin.z, 1e-6f) * 2.f - 1.f,
+                };
                 float n3[3] = {s[9], s[10], s[11]};
                 const float nlen = std::sqrt(n3[0] * n3[0] + n3[1] * n3[1] + n3[2] * n3[2]);
                 for (int c = 0; c < 3; ++c)
@@ -1907,8 +1913,8 @@ void PathTracer::tracePass(RenderContext* pRenderContext, const RenderData& rend
             MemoryType::DeviceLocal, zeros.data());
     }
     var["gNIRCWeights"] = mNIRCWeights;
-    var["NIRCParams"]["gNIRCBBMin"] = float3(-100.f);
-    var["NIRCParams"]["gNIRCBBMax"] = float3(100.f);
+    var["NIRCParams"]["gNIRCBBMin"] = mpScene->getSceneBounds().minPoint;
+    var["NIRCParams"]["gNIRCBBMax"] = mpScene->getSceneBounds().maxPoint;
 
     // Override vbuffer for ReSTIR PT film/lens sample (use randomized VBuffer for non-delta passes).
     if (mpReSTIRPathTracing && mStaticParams.useReSTIRPT)
