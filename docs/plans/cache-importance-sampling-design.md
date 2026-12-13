@@ -1,0 +1,58 @@
+# 缓存重要性采样：跨 pass 重构设计
+
+> 前置：vMF 采样器已验证（chi2=70.70，dof=63），提交 dcd0b560。
+> 目标：让缓存分布参与路径方向采样，真正降低残差方差。
+
+## 1. 估计器
+
+当前 `output = cache + (truth - cache)`，缓存不参与采样。目标：
+
+```
+p(x) = a * p_cache(x) + (1-a) * p_bsdf(x)
+I = E_p[ f(x) / p(x) ]
+```
+
+残差用 `f(y) - g(y)` 估计；MIS 权重需在 BSDF、光源、缓存三者间重新推导。
+
+## 2. 路线
+
+| 路线 | 做法 | 评价 |
+|---|---|---|
+| A | 修改 PathTracer，接受外部引导 PDF | 改动生产代码、易回归 |
+| B | NIRC 内自建 RT program | 隔离在插件内，**推荐** |
+
+## 3. 阶段
+
+1. **vMF 采样器**（已完成，dcd0b560）。
+2. **缓存输出 vMF 参数**：网络头改为 5 维 `mu(3), kappa, A`，显式前向变换 `mu=normalize`、`kappa=max(.,0)^2`、`A=max(.,0)^2`，用 vMF loss 训练。
+3. **NIRC RT program**：主光线、缓存/BSDF 混合采样、NEE + MIS、吞吐量、俄罗斯轮盘。
+4. **两层组合与训练**：残差组合、样本收集、双缓冲、训练间隔。
+5. **基准**：与纯 PathTracer 同时间比较 MSE/PSNR，记录到 offline-speedups.md。
+
+## 4. 文件映射
+
+| 文件 | 改动 |
+|---|---|
+| NIRCCache.cs.slang | 5 维 vMF 输出、前向变换、vMF loss 梯度 |
+| NIRCSample.cs.slang | 已实现，复用为采样函数 |
+| NIRCTrace.rt.slang（新增） | 路径追踪 + 缓存采样 + NEE + MIS |
+| NeuralIncidentRadianceCache.cpp/.h | RT program、场景/VBuffer 输入、训练缓冲 |
+| CMakeLists.txt | 新增 RT 着色器 |
+
+## 5. 风险
+
+- MIS 权重错误会引入偏差（需高 spp 无偏性测试）。
+- vMF 参数化训练不稳定（4.4 经验）。
+- 自建追踪器性能可能不如生产 PathTracer。
+- 8 GB 显存下 720p + 训练缓冲的内存预算。
+
+## 6. 验收
+
+1. 高 spp 下与 PathTracer 参考无偏；
+2. 同时间预算 MSE 低于纯 PathTracer；
+3. 优于当前无重要性采样的 NIRC；
+4. 基准全部记录。
+
+## 7. 下一步
+
+Phase 2：`NIRCCache.cs.slang` 输出 5 维 vMF 参数、显式前向变换、vMF loss 训练。
