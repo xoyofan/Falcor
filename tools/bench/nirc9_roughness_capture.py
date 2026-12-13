@@ -16,7 +16,7 @@ def graph():
     g.addPass(pt, "PathTracer")
     gb = createPass("GBufferRT", {})
     g.addPass(gb, "GBufferRT")
-    nirc = createPass("NeuralIncidentRadianceCache", {"enabled": True, "trainInterval": 2, "residualSamples": 16})
+    nirc = createPass("NeuralIncidentRadianceCache", {"enabled": True, "trainInterval": 2, "residualSamples": int(os.environ.get("NIRC_RESIDUAL_SAMPLES", "16")), "learningRate": float(os.environ.get("NIRC_LEARNING_RATE", "0.001"))})
     g.addPass(nirc, "NIRC")
     tm = createPass("ToneMapper", {"autoExposure": False, "exposureCompensation": 1.0})
     g.addPass(tm, "ToneMapper")
