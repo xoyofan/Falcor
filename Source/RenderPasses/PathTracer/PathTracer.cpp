@@ -598,6 +598,9 @@ void PathTracer::execute(RenderContext* pRenderContext, const RenderData& render
     // Prepare resources.
     prepareResources(pRenderContext, renderData);
 
+    if (mNIRCCounter)
+        pRenderContext->clearUAV(mNIRCCounter->getUAV().get(), uint4(0));
+
     // Prepare the path tracer parameter block.
     // This should be called after all resources have been created.
     preparePathTracer(renderData);
