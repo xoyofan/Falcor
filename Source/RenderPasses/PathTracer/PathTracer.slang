@@ -85,7 +85,7 @@ StructuredBuffer<float> gNIRCWeights;
 cbuffer NIRCParams
 {
     float3 gNIRCBBMin;
-    float gNIRCPad0;
+    float gAlpha;
     float3 gNIRCBBMax;
     float gNIRCPad1;
 };
@@ -456,33 +456,34 @@ struct PathTracer
             ar += gNIRCWeights[100];
             const float3 mu = normalize(float3(muRaw[0], muRaw[1], muRaw[2]) + 1e-6f);
             const float kappa = max(kr, 0.f) * max(kr, 0.f) + 0.1f;
-            const float pBsdf = result.pdf;
-            const float pCache = pdfVmf(mu, kappa, result.wo);
-            if (sampleNext1D(path.sg) < 0.5f)
+            const float pCache0 = pdfVmf(mu, kappa, result.wo);
+            const float alpha = clamp(gAlpha, 0.01f, 0.99f);
+            const float2 u = sampleNext2D(path.sg);
+            if (sampleNext1D(path.sg) < alpha)
             {
-                const float denom = max(pBsdf + pCache, 1e-8f);
-                result.weight *= 2.f * pBsdf / denom;
-                result.pdf = 0.5f * denom;
-            }
-            else
-            {
-                const float2 u = sampleNext2D(path.sg);
                 float guidePdf;
                 const float3 wi = sampleVmf(mu, kappa, u, guidePdf);
                 const float bsdfPdf = mi.evalPdf(sd, wi, kUseBSDFSampling);
                 const float3 fcos = mi.eval(sd, wi, path.sg);
                 if (bsdfPdf > 0.f && any(fcos > 0.f))
                 {
-                    const float denom = max(bsdfPdf + guidePdf, 1e-8f);
+                    const float pdf = alpha * guidePdf + (1.f - alpha) * bsdfPdf;
                     result.wo = wi;
-                    result.weight = fcos * 2.f * guidePdf / denom;
-                    result.pdf = 0.5f * denom;
+                    result.pdf = pdf;
+                    result.weight = fcos / pdf;
                     valid = true;
                 }
                 else
                 {
                     valid = false;
                 }
+            }
+            else
+            {
+                const float guidePdf = pdfVmf(mu, kappa, result.wo);
+                const float pdf = (1.f - alpha) * result.pdf + alpha * guidePdf;
+                result.weight *= result.pdf / pdf;
+                result.pdf = pdf;
             }
         }
 #endif

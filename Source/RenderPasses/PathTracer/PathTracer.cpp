@@ -1917,6 +1917,7 @@ void PathTracer::tracePass(RenderContext* pRenderContext, const RenderData& rend
     var["gNIRCWeights"] = mNIRCWeights;
     var["NIRCParams"]["gNIRCBBMin"] = mpScene->getSceneBounds().minPoint;
     var["NIRCParams"]["gNIRCBBMax"] = mpScene->getSceneBounds().maxPoint;
+    var["NIRCParams"]["gAlpha"] = std::getenv("FALCOR_GUIDE_ALPHA") ? (float)std::atof(std::getenv("FALCOR_GUIDE_ALPHA")) : 0.5f;
 
     // Override vbuffer for ReSTIR PT film/lens sample (use randomized VBuffer for non-delta passes).
     if (mpReSTIRPathTracing && mStaticParams.useReSTIRPT)
