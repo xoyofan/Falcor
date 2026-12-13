@@ -33,6 +33,7 @@ namespace
 {
 const char kInputVBuffer[] = "vbuffer";
 const char kInputTruth[] = "truth";
+const char kInputRoughness[] = "roughness";
 const char kOutputColor[] = "color";
 const char kOutputCache[] = "cache";
 const char kOutputResidual[] = "residual";
@@ -148,6 +149,8 @@ RenderPassReflection NeuralIncidentRadianceCache::reflect(const CompileData& com
     r.addInput(kInputTruth, "Path-traced radiance used as the ground truth for the residual (optional)")
         .format(ResourceFormat::RGBA32Float)
         .flags(RenderPassReflection::Field::Flags::Optional);
+    r.addInput(kInputRoughness, "Roughness (x) used as an extra cache input (optional)")
+        .flags(RenderPassReflection::Field::Flags::Optional);
     r.addOutput(kOutputColor, "Two-Level MC estimate (cache + residual)").format(ResourceFormat::RGBA32Float);
     r.addOutput(kOutputCache, "Level 1 neural cache estimate g_theta(x)")
         .format(ResourceFormat::RGBA32Float)
@@ -260,6 +263,13 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
             mInternalTruth = mpDevice->createTexture2D(1, 1, ResourceFormat::RGBA32Float);
         pTruth = mInternalTruth;
     }
+    ref<Texture> pRoughness = renderData.getTexture(kInputRoughness);
+    if (!pRoughness)
+    {
+        if (!mInternalRoughness)
+            mInternalRoughness = mpDevice->createTexture2D(1, 1, ResourceFormat::RGBA32Float);
+        pRoughness = mInternalRoughness;
+    }
 
     const bool training = mSettings.enabled && (mTrainFrameCounter % mSettings.trainInterval) == 0;
     const uint32_t nextWeights = 1 - mCurrentWeights;
@@ -281,6 +291,7 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     var["gCacheOut"] = pCache;
     var["gResidualOut"] = pResidual;
     var["gTruth"] = pTruth;
+    var["gRoughness"] = pRoughness;
     var["gResidualAccum"] = mResidualAccum;
     var["gCountOut"] = pCount;
     var["gCacheVis"] = pCacheVis;
@@ -297,6 +308,7 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     var["Params"]["gNumGroups"] = groupCount;
     var["Params"]["gResidualBudget"] = std::max(1u, mSettings.residualSamples);
     var["Params"]["gRelativeLoss"] = mSettings.relativeLoss ? 1u : 0u;
+    var["Params"]["gHasRoughness"] = renderData.getTexture(kInputRoughness) ? 1u : 0u;
     mpCachePass->execute(pRenderContext, uint3(width, height, 1));
 
     if (training)

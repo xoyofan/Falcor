@@ -8,6 +8,7 @@
 // atomic-free shared-memory gradient reduction.
 
 Texture2D<float4> gTruth;
+Texture2D<float4> gRoughness;
 RWTexture2D<float4> gResidualAccum; ///< rgb = accumulated truth, a = sample count.
 RWTexture2D<float4> gCountOut;      ///< debug: r = previous count, g = new count.
 RWTexture2D<float4> gCacheVis;      ///< debug: tone-mapped cache estimate.
@@ -31,6 +32,7 @@ cbuffer Params
     uint gNumGroups;
     uint gResidualBudget;
     uint gRelativeLoss;
+    uint gHasRoughness;
 };
 
 static const uint kHidden = 8;
@@ -85,7 +87,7 @@ void main(uint3 tid : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 
     if (all(tid.xy < gResolution))
     {
         float2 uv = (float2(tid.xy) + 0.5f) / float2(gResolution);
-        float3 x = float3(uv, 0.5f);
+        float3 x = float3(uv, gHasRoughness != 0 ? gRoughness[tid.xy].x : 0.5f);
 
         float z[kHidden];
         float h[kHidden];
