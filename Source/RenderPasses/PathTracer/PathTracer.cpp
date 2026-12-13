@@ -677,7 +677,9 @@ void PathTracer::execute(RenderContext* pRenderContext, const RenderData& render
         const float decay = std::getenv("FALCOR_LR_DECAY") ? (float)std::atof(std::getenv("FALCOR_LR_DECAY")) : 1.f;
         const float lr = nircLr * std::pow(decay, float(mNIRCDebugCounter));
         tv["Params"]["gLr"] = lr;
-        mNIRCTrainPass->execute(pRenderContext, uint3(1024, 1, 1));
+        const int epochs = std::getenv("FALCOR_NIRC_EPOCHS") ? std::atoi(std::getenv("FALCOR_NIRC_EPOCHS")) : 1;
+        for (int e = 0; e < epochs; ++e)
+            mNIRCTrainPass->execute(pRenderContext, uint3(1024, 1, 1));
 
         auto uv = mNIRCUpdatePass->getRootVar();
         uv["gWeights"] = mNIRCWeights;
