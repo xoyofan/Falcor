@@ -674,13 +674,15 @@ void PathTracer::execute(RenderContext* pRenderContext, const RenderData& render
         tv["Params"]["gBbMin"] = float3(-100.f);
         tv["Params"]["gBbMax"] = float3(100.f);
         const float nircLr = std::getenv("FALCOR_NIRC_LR") ? (float)std::atof(std::getenv("FALCOR_NIRC_LR")) : 1e-3f;
-        tv["Params"]["gLr"] = nircLr;
+        const float decay = std::getenv("FALCOR_LR_DECAY") ? (float)std::atof(std::getenv("FALCOR_LR_DECAY")) : 1.f;
+        const float lr = nircLr * std::pow(decay, float(mNIRCDebugCounter));
+        tv["Params"]["gLr"] = lr;
         mNIRCTrainPass->execute(pRenderContext, uint3(1024, 1, 1));
 
         auto uv = mNIRCUpdatePass->getRootVar();
         uv["gWeights"] = mNIRCWeights;
         uv["gGradFixed"] = mNIRCGradFixed;
-        uv["Params"]["gLr"] = nircLr;
+        uv["Params"]["gLr"] = lr;
         mNIRCUpdatePass->execute(pRenderContext, uint3(35, 1, 1));
     }
 
@@ -703,12 +705,13 @@ void PathTracer::execute(RenderContext* pRenderContext, const RenderData& render
                 mNIRCSampleReadback = mpDevice->createBuffer(
                     sizeof(float) * 12u * 1048576u, ResourceBindFlags::None, MemoryType::ReadBack);
                 mNIRCWeightReadback = mpDevice->createBuffer(
-                    sizeof(float) * 35u, ResourceBindFlags::None, MemoryType::ReadBack);
+                    sizeof(float) * 101u, ResourceBindFlags::None, MemoryType::ReadBack);
             }
             pRenderContext->copyResource(mNIRCSampleReadback.get(), mNIRCSamples.get());
             pRenderContext->copyResource(mNIRCWeightReadback.get(), mNIRCWeights.get());
             pRenderContext->submit(true);
             const float* weights = (const float*)mNIRCWeightReadback->map();
+            logInfo("w0={} w48={} w96={}", weights[0], weights[48], weights[96]);
             const float* samples = (const float*)mNIRCSampleReadback->map();
             const uint32_t n = sampleCount < kMaxDiagSamples ? sampleCount : kMaxDiagSamples;
             double dotSum = 0.0;
@@ -738,6 +741,8 @@ void PathTracer::execute(RenderContext* pRenderContext, const RenderData& render
                 const float mlen = std::sqrt(mu[0] * mu[0] + mu[1] * mu[1] + mu[2] * mu[2]);
                 const float wlen = std::sqrt(s[3] * s[3] + s[4] * s[4] + s[5] * s[5]);
                 dotSum += double((mu[0] * s[3] + mu[1] * s[4] + mu[2] * s[5]) / std::max(mlen * wlen, 1e-8f));
+                if (i < 3)
+                    logInfo("diag {}: mu=({},{},{}) wo=({},{},{})", i, mu[0], mu[1], mu[2], s[3], s[4], s[5]);
             }
             if (n > 0)
                 logInfo("guide-vs-sample mean dot: {}", dotSum / double(n));
@@ -1888,16 +1893,16 @@ void PathTracer::tracePass(RenderContext* pRenderContext, const RenderData& rend
 
     if (!mNIRCWeights)
     {
-        std::vector<float> w(35);
-        for (uint32_t i = 0; i < 35; ++i)
+        std::vector<float> w(101);
+        for (uint32_t i = 0; i < 101; ++i)
             w[i] = 0.01f * float(i % 7) - 0.03f;
         mNIRCWeights = mpDevice->createStructuredBuffer(
-            sizeof(float), 35,
+            sizeof(float), 101,
             ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess,
             MemoryType::DeviceLocal, w.data());
-        std::vector<int> zeros(35, 0);
+        std::vector<int> zeros(101, 0);
         mNIRCGradFixed = mpDevice->createStructuredBuffer(
-            sizeof(int), 35,
+            sizeof(int), 101,
             ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess,
             MemoryType::DeviceLocal, zeros.data());
     }

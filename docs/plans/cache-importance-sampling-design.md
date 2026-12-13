@@ -77,3 +77,4 @@ Strict MIS balance weighting: 30.202 dB at 64 frames (worse than the heuristic a
 Hidden-layer aligned guide: 29.528 dB at 64 frames (worse). All cache-guided variants remain below the 32.317 dB unguided baseline.
 vMF head validation: gradient check matches finite differences; on a synthetic target (mu = normalize(x[:3]+0.5), kappa=20) 3000 SGD steps give 3.59 deg mean angular error and kappa 18.78. The head can learn a directional target, so the end-to-end lack of improvement is not a head-capacity or gradient bug.
 Guide-vs-sample diagnostic: mean dot = 0 (inconclusive; likely a readback or head-evaluation issue in the diagnostic itself, since the shader-side mixture does produce different images).
+With LR decay 0.99 the guide-vs-sample dot stays positive over 255 frames (0.127 / 0.129 / 0.072) instead of going negative (-0.10), but the alignment remains weak (cos <= 0.34).
