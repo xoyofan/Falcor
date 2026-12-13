@@ -73,3 +73,4 @@ Fixed binding location: guideParams and the NIRC sample buffers were bound in re
 Same-time PSNR at 320x180, 64 frames vs a 256-frame unguided reference: unguided 32.317 dB; procedural adaptive guide 31.838 dB; neural-cache trained guide 31.745 dB. The full loop now runs end-to-end but does not yet beat the unguided baseline at this training budget.
 Final benchmark vs a 1024-frame reference: 256 frames unguided 38.355 dB vs guided+trained 37.659 dB (-0.70); 64 frames 32.317 vs 31.745 (-0.57). The cache guide does not reduce variance yet.
 Cache LR tuning: 3e-3 gives 31.577 dB at 64 frames (worse than 1e-3's 31.745 dB, still below the 32.317 dB unguided baseline).
+Strict MIS balance weighting: 30.202 dB at 64 frames (worse than the heuristic alpha at 31.745 dB and the unguided 32.317 dB baseline).

@@ -426,7 +426,7 @@ struct PathTracer
 #if USE_GUIDING
         if (valid && result.pdf > 0.f)
         {
-            const float alpha = clamp(0.5f * (1.f - mi.getProperties(sd).roughness) + 0.05f, 0.05f, 0.5f);
+            // alpha is computed from the BSDF and cache pdfs after the cache evaluation below.
             const float3 nrm = sd.frame.N;
             const float3 p = (sd.posW - gNIRCBBMin) / max(gNIRCBBMax - gNIRCBBMin, 1e-6f) * 2.f - 1.f;
             float muRaw[3] = {0.f, 0.f, 0.f};
@@ -451,6 +451,8 @@ struct PathTracer
             ar += gNIRCWeights[34];
             const float3 mu = normalize(float3(muRaw[0], muRaw[1], muRaw[2]) + 1e-6f);
             const float kappa = max(kr, 0.f) * max(kr, 0.f) + 0.1f;
+            const float pCache0 = pdfVmf(mu, kappa, result.wo);
+            const float alpha = result.pdf / max(result.pdf + pCache0, 1e-8f);
             const float2 u = sampleNext2D(path.sg);
             if (sampleNext1D(path.sg) < alpha)
             {
