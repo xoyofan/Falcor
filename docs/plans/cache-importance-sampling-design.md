@@ -75,3 +75,4 @@ Final benchmark vs a 1024-frame reference: 256 frames unguided 38.355 dB vs guid
 Cache LR tuning: 3e-3 gives 31.577 dB at 64 frames (worse than 1e-3's 31.745 dB, still below the 32.317 dB unguided baseline).
 Strict MIS balance weighting: 30.202 dB at 64 frames (worse than the heuristic alpha at 31.745 dB and the unguided 32.317 dB baseline).
 Hidden-layer aligned guide: 29.528 dB at 64 frames (worse). All cache-guided variants remain below the 32.317 dB unguided baseline.
+vMF head validation: gradient check matches finite differences; on a synthetic target (mu = normalize(x[:3]+0.5), kappa=20) 3000 SGD steps give 3.59 deg mean angular error and kappa 18.78. The head can learn a directional target, so the end-to-end lack of improvement is not a head-capacity or gradient bug.
