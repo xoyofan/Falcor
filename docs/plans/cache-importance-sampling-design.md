@@ -61,3 +61,4 @@ I = E_p[ f(x) / p(x) ]
 
 Phase 3（先）：NIRC RT program 收集方向样本。
 Phase 2（后）：`NIRCCache.cs.slang` 输出 5 维 vMF 参数、显式前向变换、vMF loss 训练。
+## 8. Progress: vMF sampler validated (chi2=70.70, dof=63, dcd0b560); RayQuery visibility path (59aa0dd2); route A implemented via FALCOR_PT_GUIDING in PathTracer (vMF mixture around the reflection direction, kappa=10, alpha=0.5, MIS-correct pdf). 320x180, 64-frame average vs a 256-frame unguided reference: unguided 32.317 dB, guided 31.527 dB (procedural guide slightly worse by 0.79 dB). The neural cache is not plugged in yet.

@@ -375,11 +375,68 @@ struct PathTracer
         \param[in,out] path The path state.
         \return True if a ray was generated, false otherwise.
     */
+#if USE_GUIDING
+    float pdfVmf(const float3 mu, const float kappa, const float3 x)
+    {
+        return kappa / ((2.f * 3.14159265f) * (1.f - exp(-2.f * kappa))) * exp(kappa * (dot(mu, x) - 1.f));
+    }
+
+    float3 sampleVmf(const float3 mu, const float kappa, const float2 u, out float pdf)
+    {
+        const float u1 = max(u.x, 1e-7f);
+        const float tmp = 1.f - ((u1 - 1.f) / u1) * exp(-2.f * kappa);
+        const float w = clamp(1.f + (log(u1) + log(tmp)) / kappa, -1.f, 1.f);
+        const float2 circ = float2(cos(2.f * 3.14159265f * u.y), sin(2.f * 3.14159265f * u.y)) * sqrt(max(0.f, 1.f - w * w));
+        const float3 up = abs(mu.z) < 0.999f ? float3(0.f, 0.f, 1.f) : float3(1.f, 0.f, 0.f);
+        const float3 t = normalize(cross(up, mu));
+        const float3 b = cross(mu, t);
+        const float3 dir = normalize(circ.x * t + circ.y * b + w * mu);
+        pdf = pdfVmf(mu, kappa, dir);
+        return dir;
+    }
+#endif
+
     bool generateScatterRay(const ShadingData sd, const IMaterialInstance mi, inout PathState path)
     {
         BSDFSample result = {};
 
         bool valid = mi.sample(sd, path.sg, result, kUseBSDFSampling);
+
+#if USE_GUIDING
+        if (valid && result.pdf > 0.f)
+        {
+            const float alpha = 0.5f;
+            const float3 mu = normalize(reflect(path.dir, sd.frame.N));
+            const float kappa = 10.f;
+            const float2 u = sampleNext2D(path.sg);
+            if (sampleNext1D(path.sg) < alpha)
+            {
+                float guidePdf;
+                const float3 wi = sampleVmf(mu, kappa, u, guidePdf);
+                const float bsdfPdf = mi.evalPdf(sd, wi, kUseBSDFSampling);
+                const float3 fcos = mi.eval(sd, wi, path.sg);
+                if (bsdfPdf > 0.f && any(fcos > 0.f))
+                {
+                    const float pdf = alpha * guidePdf + (1.f - alpha) * bsdfPdf;
+                    result.wo = wi;
+                    result.pdf = pdf;
+                    result.weight = fcos / pdf;
+                    valid = true;
+                }
+                else
+                {
+                    valid = false;
+                }
+            }
+            else
+            {
+                const float guidePdf = pdfVmf(mu, kappa, result.wo);
+                const float pdf = (1.f - alpha) * result.pdf + alpha * guidePdf;
+                result.weight *= result.pdf / pdf;
+                result.pdf = pdf;
+            }
+        }
+#endif
 
 #if USE_RESTIRPT
         restirpt.ProcessScatterData(path, valid, result, sd, mi);

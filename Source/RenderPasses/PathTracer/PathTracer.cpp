@@ -1972,6 +1972,7 @@ DefineList PathTracer::StaticParams::getDefines(const PathTracer& owner) const
         defines.add("USE_PREV_FRAME_SCENE_DATA", "0");
         defines.add("USE_AREA_RESERVOIRS", "0");
         defines.add("PAD_RANDOM_NUMBERS", "0");
+    defines.add("USE_GUIDING", std::getenv("FALCOR_PT_GUIDING") ? "1" : "0");
         defines.add("FETCH_NRD_DATA_PASS", "0");
     }
 
