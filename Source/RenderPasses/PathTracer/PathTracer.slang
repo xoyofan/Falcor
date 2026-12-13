@@ -405,7 +405,7 @@ struct PathTracer
 #if USE_GUIDING
         if (valid && result.pdf > 0.f)
         {
-            const float alpha = 0.5f;
+            const float alpha = clamp(0.5f * (1.f - mi.getProperties(sd).roughness) + 0.05f, 0.05f, 0.5f);
             const float3 mu = normalize(reflect(path.dir, sd.frame.N));
             const float kappa = 10.f;
             const float2 u = sampleNext2D(path.sg);
