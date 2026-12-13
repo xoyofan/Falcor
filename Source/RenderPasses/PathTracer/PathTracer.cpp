@@ -656,6 +656,18 @@ void PathTracer::execute(RenderContext* pRenderContext, const RenderData& render
     // Resolve pass.
     resolvePass(pRenderContext, renderData);
 
+    if (mNIRCCounter && (mNIRCDebugCounter++ % 64) == 63)
+    {
+        if (!mNIRCCounterReadback)
+            mNIRCCounterReadback = mpDevice->createBuffer(
+                sizeof(uint32_t), ResourceBindFlags::None, MemoryType::ReadBack);
+        pRenderContext->copyResource(mNIRCCounterReadback.get(), mNIRCCounter.get());
+        pRenderContext->submit(true);
+        const uint32_t sampleCount = *(const uint32_t*)mNIRCCounterReadback->map();
+        mNIRCCounterReadback->unmap();
+        logInfo("NIRC samples collected: {}", sampleCount);
+    }
+
     endFrame(pRenderContext, renderData);
 }
 
