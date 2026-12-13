@@ -52,7 +52,8 @@ const char kLearningRate[] = "learningRate";
 const char kRelativeLoss[] = "relativeLoss";
 
 constexpr uint32_t kHiddenSize = 8;
-constexpr uint32_t kWeightCount = kHiddenSize * 5 + kHiddenSize + 3 * kHiddenSize + 3;
+constexpr uint32_t kWeightCount = kHiddenSize * 9 + kHiddenSize + 3 * kHiddenSize + 3;
+constexpr uint32_t kMeshFeatureCount = 4096;
 
 void regNIRCPass(pybind11::module& m)
 {
@@ -104,6 +105,18 @@ void NeuralIncidentRadianceCache::createWeights()
         sizeof(float), kWeightCount,
         ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess,
         MemoryType::DeviceLocal, weights.data());
+
+    // Fixed mesh-surface features (GATE-style encoding; the features are not trained yet).
+    std::vector<float> features(kMeshFeatureCount * 4);
+    uint32_t s = 777u;
+    for (auto& v : features)
+    {
+        s = s * 1664525u + 1013904223u;
+        v = float(s >> 8) / float(1u << 24);
+    }
+    mMeshFeatures = mpDevice->createStructuredBuffer(
+        sizeof(float), kMeshFeatureCount * 4,
+        ResourceBindFlags::ShaderResource, MemoryType::DeviceLocal, features.data());
 }
 
 void NeuralIncidentRadianceCache::parseProperties(const Properties& props)
@@ -176,19 +189,17 @@ RenderPassReflection NeuralIncidentRadianceCache::reflect(const CompileData& com
     return r;
 }
 
+void NeuralIncidentRadianceCache::setScene(RenderContext* pRenderContext, const ref<Scene>& pScene)
+{
+    mpScene = pScene;
+    // Hit-info packing depends on the scene, so the programs are rebuilt lazily.
+    mpCachePass = nullptr;
+    mpUpdatePass = nullptr;
+}
+
 void NeuralIncidentRadianceCache::compile(RenderContext* pRenderContext, const CompileData& compileData)
 {
-    // Level 1 cache evaluation + residual combination (first real stage).
-    mpCachePass = ComputePass::create(
-        mpDevice,
-        "RenderPasses/NeuralIncidentRadianceCache/NIRCCache.cs.slang",
-        "main"
-    );
-    mpUpdatePass = ComputePass::create(
-        mpDevice,
-        "RenderPasses/NeuralIncidentRadianceCache/NIRCCache.cs.slang",
-        "update"
-    );
+    // Programs are created lazily in execute() once the scene (hit-info defines) is known.
 }
 
 void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const RenderData& renderData)
@@ -198,7 +209,15 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
         return;
 
     if (!mpCachePass)
-        return;
+    {
+        DefineList defines;
+        if (mpScene)
+            defines.add(mpScene->getHitInfo().getDefines());
+        mpCachePass = ComputePass::create(
+            mpDevice, "RenderPasses/NeuralIncidentRadianceCache/NIRCCache.cs.slang", "main", defines);
+        mpUpdatePass = ComputePass::create(
+            mpDevice, "RenderPasses/NeuralIncidentRadianceCache/NIRCCache.cs.slang", "update", defines);
+    }
 
     const uint32_t width = pColor->getWidth();
     const uint32_t height = pColor->getHeight();
@@ -261,7 +280,13 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
         pTruthVis = mInternalTruthVis;
     }
 
-    const auto& pVBuffer = renderData.getTexture(kInputVBuffer);
+    ref<Texture> pVBuffer = renderData.getTexture(kInputVBuffer);
+    if (!pVBuffer)
+    {
+        if (!mInternalVBuffer)
+            mInternalVBuffer = mpDevice->createTexture2D(1, 1, ResourceFormat::RGBA32Uint);
+        pVBuffer = mInternalVBuffer;
+    }
     ref<Texture> pTruth = renderData.getTexture(kInputTruth);
     if (!pTruth)
     {
@@ -314,6 +339,8 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     var["gRoughness"] = pRoughness;
     var["gNormal"] = pNormal;
     var["gViewDir"] = pView;
+    var["gVBuffer"] = pVBuffer;
+    var["gMeshFeatures"] = mMeshFeatures;
     var["gResidualAccum"] = mResidualAccum;
     var["gCountOut"] = pCount;
     var["gCacheVis"] = pCacheVis;
@@ -332,6 +359,8 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     var["Params"]["gRelativeLoss"] = mSettings.relativeLoss ? 1u : 0u;
     var["Params"]["gHasRoughness"] = renderData.getTexture(kInputRoughness) ? 1u : 0u;
     var["Params"]["gHasSpec"] = (renderData.getTexture(kInputNormal) && renderData.getTexture(kInputView)) ? 1u : 0u;
+    var["Params"]["gHasVBuffer"] = renderData.getTexture(kInputVBuffer) ? 1u : 0u;
+    var["Params"]["gFeatureCount"] = kMeshFeatureCount * 4;
     mpCachePass->execute(pRenderContext, uint3(width, height, 1));
 
     if (training)

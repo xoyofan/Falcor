@@ -25,6 +25,7 @@ def graph():
     g.addEdge("GBufferRT.specRough", "NIRC.roughness")
     g.addEdge("GBufferRT.normW", "NIRC.normalW")
     g.addEdge("GBufferRT.viewW", "NIRC.viewW")
+    g.addEdge("VBufferRT.vbuffer", "NIRC.vbuffer")
     g.addEdge("NIRC.color", "ToneMapper.src")
     g.markOutput("ToneMapper.dst")
     g.markOutput("NIRC.cacheVis")

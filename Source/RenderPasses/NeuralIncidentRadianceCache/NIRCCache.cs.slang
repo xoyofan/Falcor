@@ -7,10 +7,14 @@
 // online training of all MLP layers with double-buffered weights and an
 // atomic-free shared-memory gradient reduction.
 
+import Scene.HitInfo;
+
 Texture2D<float4> gTruth;
 Texture2D<float4> gRoughness;
 Texture2D<float4> gNormal;
 Texture2D<float4> gViewDir;
+Texture2D<uint4> gVBuffer;
+StructuredBuffer<float> gMeshFeatures;
 RWTexture2D<float4> gResidualAccum; ///< rgb = accumulated truth, a = sample count.
 RWTexture2D<float4> gCountOut;      ///< debug: r = previous count, g = new count.
 RWTexture2D<float4> gCacheVis;      ///< debug: tone-mapped cache estimate.
@@ -36,10 +40,12 @@ cbuffer Params
     uint gRelativeLoss;
     uint gHasRoughness;
     uint gHasSpec;
+    uint gHasVBuffer;
+    uint gFeatureCount;
 };
 
 static const uint kHidden = 8;
-static const uint kInputDim = 5; // uv.xy, roughness, reflection dir.xy
+static const uint kInputDim = 9; // uv.xy, roughness, reflection dir.xy, mesh features
 static const uint kNumParams = kHidden * kInputDim + kHidden + 3 * kHidden + 3;
 
 groupshared float sGrad[kNumParams * 64];
@@ -98,6 +104,18 @@ void main(uint3 tid : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 
         float3 refl = reflect(normalize(gViewDir[tid.xy].xyz), normalize(gNormal[tid.xy].xyz));
         x[3] = gHasSpec != 0 ? refl.x : 0.f;
         x[4] = gHasSpec != 0 ? refl.y : 0.f;
+        if (gHasVBuffer != 0)
+        {
+            HitInfo hit = HitInfo(gVBuffer[tid.xy]);
+            uint prim = hit.getPrimitiveIndex();
+            for (uint k = 0; k < 4; ++k)
+                x[5 + k] = gMeshFeatures[(prim * 4 + k) % gFeatureCount];
+        }
+        else
+        {
+            for (uint k2 = 0; k2 < 4; ++k2)
+                x[5 + k2] = 0.f;
+        }
 
         float z[kHidden];
         float h[kHidden];
