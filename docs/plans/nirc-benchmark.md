@@ -650,3 +650,4 @@ struct OutputTransformData {
 | 1280x720 | 1.288 ms | 1.245 ms | -3.4% |
 两个分辨率方向相反、幅度均在运行噪声内，没有一致收益；已回退到 4 lane 版本。
 vMF 采样/PDF 验证（tools/bench/vmf_normalization_test.py）：kappa=0.5/5/50 的 KS=0.00088/0.00185/0.00107，数值积分 pdf=1.000000。结论：vMF 采样与 PDF 正确，引导问题不在该数学实现。
+vMF forward transform attempt: enabling apply_vmf in fully_fused_mlp.cu left the 64-frame guiding PSNR unchanged at 31.450 dB. The fused-output kernel (kernel_mlp_fused with FUSED_OUTPUT=true) writes thp/output directly, so the transform must be moved inside its last-layer shading path - a substantial tcnn change with low expected payoff.
