@@ -30,6 +30,7 @@ cbuffer Params
     uint gNumPixels;
     uint gNumGroups;
     uint gResidualBudget;
+    uint gRelativeLoss;
 };
 
 static const uint kHidden = 8;
@@ -114,7 +115,10 @@ void main(uint3 tid : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 
         if (gTrain != 0)
         {
             // dL/dy for L = mean((cache - truth)^2).
-            float3 delta = 2.f * (cache - truth) / float(gNumPixels);
+            float3 err = cache - truth;
+            float3 delta = (gRelativeLoss != 0)
+                ? 2.f * err / (cache * cache + 1e-3f) / float(gNumPixels)
+                : 2.f * err / float(gNumPixels);
             const uint o = kHidden * 3 + kHidden;
 
             for (uint j = 0; j < kHidden; ++j)

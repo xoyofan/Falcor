@@ -87,6 +87,7 @@ public:
         uint32_t trainInterval = 2;    ///< Train the cache every N frames.
         uint32_t trainBatchSize = 16384;
         float learningRate = 1e-3f;
+        bool relativeLoss = false; ///< Use a relative (normalized) training loss.
     };
 
     Settings getSettings() const { return mSettings; }

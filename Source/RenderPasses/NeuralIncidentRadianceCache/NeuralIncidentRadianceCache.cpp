@@ -46,6 +46,7 @@ const char kResidualSamples[] = "residualSamples";
 const char kTrainInterval[] = "trainInterval";
 const char kTrainBatchSize[] = "trainBatchSize";
 const char kLearningRate[] = "learningRate";
+const char kRelativeLoss[] = "relativeLoss";
 
 constexpr uint32_t kHiddenSize = 8;
 constexpr uint32_t kWeightCount = kHiddenSize * 3 + kHiddenSize + 3 * kHiddenSize + 3;
@@ -77,6 +78,8 @@ extern "C" FALCOR_API_EXPORT void registerPlugin(Falcor::PluginRegistry& registr
 NeuralIncidentRadianceCache::NeuralIncidentRadianceCache(ref<Device> pDevice, const Properties& props) : RenderPass(pDevice)
 {
     parseProperties(props);
+    if (const char* s = std::getenv("FALCOR_RELATIVE_LOSS"))
+        mSettings.relativeLoss = std::atoi(s) != 0;
     createWeights();
 }
 
@@ -116,6 +119,8 @@ void NeuralIncidentRadianceCache::parseProperties(const Properties& props)
             mSettings.trainBatchSize = value;
         else if (key == kLearningRate)
             mSettings.learningRate = value;
+        else if (key == kRelativeLoss)
+            mSettings.relativeLoss = value;
         else
             logWarning("Unknown property '{}' in a NeuralIncidentRadianceCache properties.", key);
     }
@@ -130,6 +135,7 @@ Properties NeuralIncidentRadianceCache::getProperties() const
     props[kTrainInterval] = mSettings.trainInterval;
     props[kTrainBatchSize] = mSettings.trainBatchSize;
     props[kLearningRate] = mSettings.learningRate;
+    props[kRelativeLoss] = mSettings.relativeLoss;
     return props;
 }
 
@@ -290,6 +296,7 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     var["Params"]["gNumPixels"] = width * height;
     var["Params"]["gNumGroups"] = groupCount;
     var["Params"]["gResidualBudget"] = std::max(1u, mSettings.residualSamples);
+    var["Params"]["gRelativeLoss"] = mSettings.relativeLoss ? 1u : 0u;
     mpCachePass->execute(pRenderContext, uint3(width, height, 1));
 
     if (training)
@@ -319,6 +326,7 @@ void NeuralIncidentRadianceCache::renderUI(Gui::Widgets& widget)
         widget.slider("Train interval", mSettings.trainInterval, 1u, 8u);
         widget.slider("Train batch size", mSettings.trainBatchSize, 1024u, 65536u);
         widget.slider("Learning rate", mSettings.learningRate, 1e-5f, 1e-1f);
+        widget.checkbox("Relative loss", mSettings.relativeLoss);
     }
     widget.text("Frames seen: " + std::to_string(mTrainFrameCounter));
 }
