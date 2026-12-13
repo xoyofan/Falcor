@@ -84,6 +84,8 @@ NeuralIncidentRadianceCache::NeuralIncidentRadianceCache(ref<Device> pDevice, co
     parseProperties(props);
     if (const char* s = std::getenv("FALCOR_RELATIVE_LOSS"))
         mSettings.relativeLoss = std::atoi(s) != 0;
+    if (const char* s = std::getenv("FALCOR_LR_DECAY"))
+        mLrDecay = (float)std::atof(s);
     createWeights();
 }
 
@@ -323,6 +325,7 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     }
 
     const bool training = mSettings.enabled && (mTrainFrameCounter % mSettings.trainInterval) == 0;
+    const float lr = mSettings.learningRate * std::pow(mLrDecay, float(mTrainFrameCounter));
     const uint32_t nextWeights = 1 - mCurrentWeights;
 
     const uint32_t groupsX = (width + 7) / 8;
@@ -357,7 +360,7 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     var["gGroupGradients"] = mGroupGradients;
     var["Params"]["gResolution"] = uint2(width, height);
     var["Params"]["gHiddenSize"] = kHiddenSize;
-    var["Params"]["gLearningRate"] = mSettings.learningRate;
+    var["Params"]["gLearningRate"] = lr;
     var["Params"]["gTrain"] = training ? 1u : 0u;
     var["Params"]["gHasTruth"] = renderData.getTexture(kInputTruth) ? 1u : 0u;
     var["Params"]["gNumPixels"] = width * height;
@@ -368,7 +371,7 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     var["Params"]["gHasSpec"] = (renderData.getTexture(kInputNormal) && renderData.getTexture(kInputView)) ? 1u : 0u;
     var["Params"]["gHasVBuffer"] = renderData.getTexture(kInputVBuffer) ? 1u : 0u;
     var["Params"]["gFeatureCount"] = kMeshFeatureCount * 4;
-    var["Params"]["gFeatureLearningRate"] = mSettings.learningRate;
+    var["Params"]["gFeatureLearningRate"] = lr;
     mpCachePass->execute(pRenderContext, uint3(width, height, 1));
 
     if (training)
@@ -377,12 +380,12 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
         up["gWeightsIn"] = mWeights[mCurrentWeights];
         up["gWeightsOut"] = mWeights[nextWeights];
         up["gGroupGradients"] = mGroupGradients;
-        up["Params"]["gLearningRate"] = mSettings.learningRate;
+        up["Params"]["gLearningRate"] = lr;
         up["Params"]["gNumGroups"] = groupCount;
         up["gMeshFeatures"] = mMeshFeatures;
         up["gFeatureGradients"] = mFeatureGradients;
         up["Params"]["gFeatureCount"] = kMeshFeatureCount * 4;
-        up["Params"]["gFeatureLearningRate"] = mSettings.learningRate;
+        up["Params"]["gFeatureLearningRate"] = lr;
         mpUpdatePass->execute(pRenderContext, uint3(1, 1, 1));
         mCurrentWeights = nextWeights;
     }

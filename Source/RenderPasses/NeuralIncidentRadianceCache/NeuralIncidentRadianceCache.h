@@ -121,6 +121,7 @@ private:
     ref<Texture> mInternalTruthVis;
     ref<Texture> mResidualAccum; ///< rgb = accumulated path-traced truth, a = sample count.
     bool mResetResidual = false;
+    float mLrDecay = 1.f; ///< Per-frame learning-rate decay (from FALCOR_LR_DECAY).
 
     // Two-Level MC resources (populated once the shaders are added).
     ref<Texture> mCacheEstimate;    ///< Level 1 output g_theta(x).
