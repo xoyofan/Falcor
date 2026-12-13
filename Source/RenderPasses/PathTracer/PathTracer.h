@@ -248,6 +248,7 @@ private:
     std::unique_ptr<TracePass> mpTraceDeltaTransmissionPass; ///< Delta transmission trace pass (for NRD).
 
     ref<Texture> mpSampleOffset;   ///< Output offset into per-sample buffers to where the samples for each pixel are stored (the offset is
+    ref<Texture> mpDummyGuide;     ///< Zero guide texture bound when the optional guideParams input is absent.
                                    ///< relative the start of the tile). Only used with non-fixed sample count.
     ref<Buffer> mpSampleColor;     ///< Compact per-sample color buffer. This is used only if spp > 1.
     ref<Buffer> mpSampleGuideData; ///< Compact per-sample denoiser guide data.

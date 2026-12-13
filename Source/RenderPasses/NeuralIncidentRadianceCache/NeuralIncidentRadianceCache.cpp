@@ -38,6 +38,7 @@ const char kInputNormal[] = "normalW";
 const char kInputView[] = "viewW";
 const char kInputPosW[] = "posW";
 const char kOutputVis[] = "visOut";
+const char kOutputGuide[] = "guideParams";
 const char kOutputColor[] = "color";
 const char kOutputCache[] = "cache";
 const char kOutputResidual[] = "residual";
@@ -233,6 +234,9 @@ RenderPassReflection NeuralIncidentRadianceCache::reflect(const CompileData& com
     r.addOutput(kOutputVis, "Debug: cache-sampled visibility (r) and pdf (g)")
         .format(ResourceFormat::RGBA8Unorm)
         .flags(RenderPassReflection::Field::Flags::Optional);
+    r.addOutput(kOutputGuide, "Guiding distribution (mu.xyz, kappa) for the path tracer")
+        .format(ResourceFormat::RGBA32Float)
+        .flags(RenderPassReflection::Field::Flags::Optional);
     r.addOutput(kOutputColor, "Two-Level MC estimate (cache + residual)").format(ResourceFormat::RGBA32Float);
     r.addOutput(kOutputCache, "Level 1 neural cache estimate g_theta(x)")
         .format(ResourceFormat::RGBA32Float)
@@ -372,6 +376,15 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
                 ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess);
         pVisOut = mInternalVisOut;
     }
+    ref<Texture> pGuide = renderData.getTexture(kOutputGuide);
+    if (!pGuide)
+    {
+        if (!mInternalGuide || mInternalGuide->getWidth() != width || mInternalGuide->getHeight() != height)
+            mInternalGuide = mpDevice->createTexture2D(
+                width, height, ResourceFormat::RGBA32Float, 1, 1, nullptr,
+                ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess);
+        pGuide = mInternalGuide;
+    }
     ref<Texture> pTruth = renderData.getTexture(kInputTruth);
     if (!pTruth)
     {
@@ -430,6 +443,7 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     var["gFeatureGradients"] = mFeatureGradients;
     var["gPosW"] = pPosW;
     var["gVisOut"] = pVisOut;
+    var["gGuideOut"] = pGuide;
     var["gResidualAccum"] = mResidualAccum;
     var["gCountOut"] = pCount;
     var["gCacheVis"] = pCacheVis;

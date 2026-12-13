@@ -83,6 +83,7 @@ struct PathTracer
     Texture2D<float3> viewDir;        ///< Optional view direction. Only valid when kUseViewDir == true.
     Texture2D<uint> sampleCount;      ///< Optional input sample count buffer. Only valid when kSamplesPerPixel == 0.
     Texture2D<uint> sampleOffset;     ///< Output offset into per-sample buffers. Only valid when kSamplesPerPixel == 0.
+    Texture2D<float4> guideParams;    ///< Optional guiding distribution (mu.xyz, kappa) from the neural cache.
 
     // Outputs
     RWStructuredBuffer<ColorType> sampleColor;     ///< Output per-sample color if kSamplesPerPixel != 1.
@@ -406,8 +407,10 @@ struct PathTracer
         if (valid && result.pdf > 0.f)
         {
             const float alpha = clamp(0.5f * (1.f - mi.getProperties(sd).roughness) + 0.05f, 0.05f, 0.5f);
-            const float3 mu = normalize(reflect(path.dir, sd.frame.N));
-            const float kappa = 10.f;
+            const float4 gp = guideParams[path.getPixel()];
+            const bool useGuide = gp.w > 0.f && any(gp.xyz != 0.f);
+            const float3 mu = useGuide ? normalize(gp.xyz) : normalize(reflect(path.dir, sd.frame.N));
+            const float kappa = useGuide ? gp.w : 10.f;
             const float2 u = sampleNext2D(path.sg);
             if (sampleNext1D(path.sg) < alpha)
             {

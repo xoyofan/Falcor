@@ -44,6 +44,7 @@ const std::string kResolveReSTIRPTPassFilename = "RenderPasses/PathTracer/Resolv
 const std::string kInputVBuffer = "vbuffer";
 const std::string kInputMotionVectors = "mvec";
 const std::string kInputViewDir = "viewW";
+const std::string kInputGuideParams = "guideParams";
 const std::string kInputSampleCount = "sampleCount";
 
 const Falcor::ChannelList kInputChannels = {
@@ -51,6 +52,7 @@ const Falcor::ChannelList kInputChannels = {
     {kInputMotionVectors, "gMotionVectors", "Motion vector buffer (float format)", true /* optional */},
     {kInputViewDir, "gViewW", "World-space view direction (xyz float format)", true /* optional */},
     {kInputSampleCount, "gSampleCount", "Sample count buffer (integer format)", true /* optional */, ResourceFormat::R8Uint},
+    {kInputGuideParams, "gGuideParams", "Guiding distribution (mu.xyz, kappa)", true /* optional */, ResourceFormat::RGBA32Float},
 };
 
 const std::string kOutputColor = "color";
@@ -1797,6 +1799,19 @@ void PathTracer::resolveReSTIRPTPass(RenderContext* pRenderContext, const Render
     var["outputColor"] = renderData.getTexture(kOutputColor);
     var["vbuffer"] = renderData.getTexture(kInputVBuffer);
     var["motionVectors"] = renderData.getTexture(kInputMotionVectors);
+    {
+        ref<Texture> pGuideParams = renderData.getTexture(kInputGuideParams);
+        if (!pGuideParams)
+        {
+            if (!mpDummyGuide)
+            {
+                const float4 zero = float4(0.f);
+                mpDummyGuide = mpDevice->createTexture2D(1, 1, ResourceFormat::RGBA32Float, 1, 1, &zero);
+            }
+            pGuideParams = mpDummyGuide;
+        }
+        var["guideParams"] = pGuideParams;
+    }
 
     mpReSTIRPathTracing->setShaderVarForDuplicationMap(var);
     var["outDuplicationMap"] = renderData.getTexture(kOutputDuplicationMap);

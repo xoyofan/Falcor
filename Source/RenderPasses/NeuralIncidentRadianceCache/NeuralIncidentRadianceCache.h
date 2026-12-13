@@ -115,6 +115,7 @@ private:
     ref<Texture> mInternalView;
     ref<Texture> mInternalPosW;
     ref<Texture> mInternalVisOut;
+    ref<Texture> mInternalGuide;
     ref<Texture> mInternalVBuffer;
     ref<Buffer> mMeshFeatures;
     ref<Buffer> mFeatureGradients;

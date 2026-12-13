@@ -16,6 +16,7 @@ Texture2D<float4> gNormal;
 Texture2D<float4> gViewDir;
 Texture2D<float4> gPosW;
 RWTexture2D<float4> gVisOut;
+RWTexture2D<float4> gGuideOut;      ///< guiding distribution: mu.xyz, kappa.
 Texture2D<uint4> gVBuffer;
 RWStructuredBuffer<float> gMeshFeatures;
 RWStructuredBuffer<int> gFeatureGradients;
@@ -182,14 +183,16 @@ void main(uint3 tid : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 
         // Two-Level Monte Carlo: cache estimate + residual estimate.
         gOutput[tid.xy] = float4(cache + residual, 1.f);
 
+        // Guiding distribution exported for the path tracer (mu.xyz, kappa).
+        const float lum = dot(cache, float3(0.2126f, 0.7152f, 0.0722f));
+        const float3 mu = normalize(cache * 2.f - 1.f + 1e-3f);
+        const float kappa = max(10.f * clamp(lum, 0.05f, 1.f), 1e-3f);
+        gGuideOut[tid.xy] = float4(mu, kappa);
+
         if (gHasPos != 0 && gHasSpec != 0)
         {
             const uint idx = tid.x + tid.y * gResolution.x;
             const float3 origin = gPosW[tid.xy].xyz + normalize(gNormal[tid.xy].xyz) * 1e-3f;
-            // Derive the guiding vMF from the neural cache instead of the fixed reflection lobe.
-            const float lum = dot(cache, float3(0.2126f, 0.7152f, 0.0722f));
-            const float3 mu = normalize(cache * 2.f - 1.f + 1e-3f);
-            const float kappa = max(10.f * clamp(lum, 0.05f, 1.f), 1e-3f);
             float pdf;
             const float3 dir = sampleVmf(mu, kappa, float2(uniform01(idx, 1), uniform01(idx, 2)), pdf);
             Ray ray = Ray(origin, dir, 0.f, 1e27f);
