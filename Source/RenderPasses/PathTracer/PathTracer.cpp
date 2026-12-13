@@ -659,6 +659,30 @@ void PathTracer::execute(RenderContext* pRenderContext, const RenderData& render
     // Resolve pass.
     resolvePass(pRenderContext, renderData);
 
+    if (std::getenv("FALCOR_NIRC_TRAIN") && mNIRCSamples && mNIRCWeights)
+    {
+        if (!mNIRCTrainPass)
+        {
+            mNIRCTrainPass = ComputePass::create(mpDevice, "RenderPasses/PathTracer/NIRCTrain.cs.slang", "main");
+            mNIRCUpdatePass = ComputePass::create(mpDevice, "RenderPasses/PathTracer/NIRCTrain.cs.slang", "update");
+        }
+        auto tv = mNIRCTrainPass->getRootVar();
+        tv["gSamples"] = mNIRCSamples;
+        tv["gSampleCount"] = mNIRCCounter;
+        tv["gWeights"] = mNIRCWeights;
+        tv["gGradFixed"] = mNIRCGradFixed;
+        tv["Params"]["gBbMin"] = float3(-100.f);
+        tv["Params"]["gBbMax"] = float3(100.f);
+        tv["Params"]["gLr"] = 1e-3f;
+        mNIRCTrainPass->execute(pRenderContext, uint3(1024, 1, 1));
+
+        auto uv = mNIRCUpdatePass->getRootVar();
+        uv["gWeights"] = mNIRCWeights;
+        uv["gGradFixed"] = mNIRCGradFixed;
+        uv["Params"]["gLr"] = 1e-3f;
+        mNIRCUpdatePass->execute(pRenderContext, uint3(35, 1, 1));
+    }
+
     if (mNIRCCounter && (mNIRCDebugCounter++ % 64) == 63)
     {
         if (!mNIRCCounterReadback)
@@ -1810,6 +1834,25 @@ void PathTracer::tracePass(RenderContext* pRenderContext, const RenderData& rend
     }
     var["gNIRCSamples"] = mNIRCSamples;
     var["gNIRCCounter"] = mNIRCCounter;
+
+    if (!mNIRCWeights)
+    {
+        std::vector<float> w(35);
+        for (uint32_t i = 0; i < 35; ++i)
+            w[i] = 0.01f * float(i % 7) - 0.03f;
+        mNIRCWeights = mpDevice->createStructuredBuffer(
+            sizeof(float), 35,
+            ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess,
+            MemoryType::DeviceLocal, w.data());
+        std::vector<int> zeros(35, 0);
+        mNIRCGradFixed = mpDevice->createStructuredBuffer(
+            sizeof(int), 35,
+            ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess,
+            MemoryType::DeviceLocal, zeros.data());
+    }
+    var["gNIRCWeights"] = mNIRCWeights;
+    var["NIRCParams"]["gNIRCBBMin"] = float3(-100.f);
+    var["NIRCParams"]["gNIRCBBMax"] = float3(100.f);
 
     // Override vbuffer for ReSTIR PT film/lens sample (use randomized VBuffer for non-delta passes).
     if (mpReSTIRPathTracing && mStaticParams.useReSTIRPT)

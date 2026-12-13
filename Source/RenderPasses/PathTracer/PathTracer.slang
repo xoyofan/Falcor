@@ -80,6 +80,15 @@ struct NIRCSample
 
 RWStructuredBuffer<NIRCSample> gNIRCSamples;
 RWStructuredBuffer<uint> gNIRCCounter;
+StructuredBuffer<float> gNIRCWeights;
+
+cbuffer NIRCParams
+{
+    float3 gNIRCBBMin;
+    float gNIRCPad0;
+    float3 gNIRCBBMax;
+    float gNIRCPad1;
+};
 
 struct PathTracer
 {
@@ -418,10 +427,30 @@ struct PathTracer
         if (valid && result.pdf > 0.f)
         {
             const float alpha = clamp(0.5f * (1.f - mi.getProperties(sd).roughness) + 0.05f, 0.05f, 0.5f);
-            const float4 gp = guideParams[path.getPixel()];
-            const bool useGuide = gp.w > 0.f && any(gp.xyz != 0.f);
-            const float3 mu = useGuide ? normalize(gp.xyz) : normalize(reflect(path.dir, sd.frame.N));
-            const float kappa = useGuide ? gp.w : 10.f;
+            const float3 nrm = sd.frame.N;
+            const float3 p = (sd.posW - gNIRCBBMin) / max(gNIRCBBMax - gNIRCBBMin, 1e-6f) * 2.f - 1.f;
+            float muRaw[3] = {0.f, 0.f, 0.f};
+            float kr = 0.f;
+            float ar = 0.f;
+            for (uint k = 0; k < 3; ++k)
+            {
+                for (uint i = 0; i < 6; ++i)
+                {
+                    const float xi = (i < 3) ? p[i] : nrm[i - 3];
+                    muRaw[k] += gNIRCWeights[k * 6 + i] * xi;
+                }
+                muRaw[k] += gNIRCWeights[30 + k];
+            }
+            for (uint i2 = 0; i2 < 6; ++i2)
+            {
+                const float xi = (i2 < 3) ? p[i2] : nrm[i2 - 3];
+                kr += gNIRCWeights[18 + i2] * xi;
+                ar += gNIRCWeights[24 + i2] * xi;
+            }
+            kr += gNIRCWeights[33];
+            ar += gNIRCWeights[34];
+            const float3 mu = normalize(float3(muRaw[0], muRaw[1], muRaw[2]) + 1e-6f);
+            const float kappa = max(kr, 0.f) * max(kr, 0.f) + 0.1f;
             const float2 u = sampleNext2D(path.sg);
             if (sampleNext1D(path.sg) < alpha)
             {

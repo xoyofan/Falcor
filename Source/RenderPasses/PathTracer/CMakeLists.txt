@@ -34,6 +34,8 @@ target_sources(PathTracer PRIVATE
     StaticParams.slang
     TracePass.rt.slang
     TracePassMinimalPayload.rt.slang
+    NIRCCache.cs.slang
+    NIRCTrain.cs.slang
 )
 
 target_copy_shaders(PathTracer RenderPasses/PathTracer)

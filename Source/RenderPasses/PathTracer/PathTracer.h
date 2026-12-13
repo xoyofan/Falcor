@@ -257,6 +257,10 @@ private:
     ref<Buffer> mNIRCSamples;      ///< Path-vertex training samples for the neural cache.
     ref<Buffer> mNIRCCounter;      ///< Atomic sample counter.
     ref<Buffer> mNIRCCounterReadback;
+    ref<Buffer> mNIRCWeights;
+    ref<Buffer> mNIRCGradFixed;
+    ref<ComputePass> mNIRCTrainPass;
+    ref<ComputePass> mNIRCUpdatePass;
     uint32_t mNIRCDebugCounter = 0;
                                    ///< relative the start of the tile). Only used with non-fixed sample count.
     ref<Buffer> mpSampleColor;     ///< Compact per-sample color buffer. This is used only if spp > 1.
