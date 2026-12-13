@@ -649,3 +649,4 @@ struct OutputTransformData {
 | 320x180 | 0.258 ms | 0.278 ms | +7.7% |
 | 1280x720 | 1.288 ms | 1.245 ms | -3.4% |
 两个分辨率方向相反、幅度均在运行噪声内，没有一致收益；已回退到 4 lane 版本。
+vMF 采样/PDF 验证（tools/bench/vmf_normalization_test.py）：kappa=0.5/5/50 的 KS=0.00088/0.00185/0.00107，数值积分 pdf=1.000000。结论：vMF 采样与 PDF 正确，引导问题不在该数学实现。
