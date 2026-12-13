@@ -257,6 +257,8 @@ private:
     ref<Buffer> mNIRCSamples;      ///< Path-vertex training samples for the neural cache.
     ref<Buffer> mNIRCCounter;      ///< Atomic sample counter.
     ref<Buffer> mNIRCCounterReadback;
+    ref<Buffer> mNIRCSampleReadback;
+    ref<Buffer> mNIRCWeightReadback;
     ref<Buffer> mNIRCWeights;
     ref<Buffer> mNIRCGradFixed;
     ref<ComputePass> mNIRCTrainPass;

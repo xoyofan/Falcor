@@ -694,6 +694,56 @@ void PathTracer::execute(RenderContext* pRenderContext, const RenderData& render
         const uint32_t sampleCount = *(const uint32_t*)mNIRCCounterReadback->map();
         mNIRCCounterReadback->unmap();
         logInfo("NIRC samples collected: {}", sampleCount);
+
+        if (mNIRCSamples && mNIRCWeights)
+        {
+            constexpr uint32_t kMaxDiagSamples = 256;
+            if (!mNIRCSampleReadback)
+            {
+                mNIRCSampleReadback = mpDevice->createBuffer(
+                    sizeof(float) * 12u * 1048576u, ResourceBindFlags::None, MemoryType::ReadBack);
+                mNIRCWeightReadback = mpDevice->createBuffer(
+                    sizeof(float) * 35u, ResourceBindFlags::None, MemoryType::ReadBack);
+            }
+            pRenderContext->copyResource(mNIRCSampleReadback.get(), mNIRCSamples.get());
+            pRenderContext->copyResource(mNIRCWeightReadback.get(), mNIRCWeights.get());
+            pRenderContext->submit(true);
+            const float* weights = (const float*)mNIRCWeightReadback->map();
+            const float* samples = (const float*)mNIRCSampleReadback->map();
+            const uint32_t n = sampleCount < kMaxDiagSamples ? sampleCount : kMaxDiagSamples;
+            double dotSum = 0.0;
+            for (uint32_t i = 0; i < n; ++i)
+            {
+                const float* s = samples + i * 12u;
+                float p3[3] = {s[0] / 100.f, s[1] / 100.f, s[2] / 100.f};
+                float n3[3] = {s[9], s[10], s[11]};
+                const float nlen = std::sqrt(n3[0] * n3[0] + n3[1] * n3[1] + n3[2] * n3[2]);
+                for (int c = 0; c < 3; ++c)
+                    n3[c] /= std::max(nlen, 1e-6f);
+                float hid[8];
+                for (uint32_t j = 0; j < 8; ++j)
+                {
+                    float v = weights[48 + j];
+                    for (uint32_t k = 0; k < 6; ++k)
+                        v += weights[j * 6 + k] * ((k < 3) ? p3[k] : n3[k - 3]);
+                    hid[j] = std::max(v, 0.f);
+                }
+                float mu[3] = {weights[96], weights[97], weights[98]};
+                for (uint32_t j = 0; j < 8; ++j)
+                {
+                    mu[0] += weights[56 + j] * hid[j];
+                    mu[1] += weights[64 + j] * hid[j];
+                    mu[2] += weights[72 + j] * hid[j];
+                }
+                const float mlen = std::sqrt(mu[0] * mu[0] + mu[1] * mu[1] + mu[2] * mu[2]);
+                const float wlen = std::sqrt(s[3] * s[3] + s[4] * s[4] + s[5] * s[5]);
+                dotSum += double((mu[0] * s[3] + mu[1] * s[4] + mu[2] * s[5]) / std::max(mlen * wlen, 1e-8f));
+            }
+            if (n > 0)
+                logInfo("guide-vs-sample mean dot: {}", dotSum / double(n));
+            mNIRCWeightReadback->unmap();
+            mNIRCSampleReadback->unmap();
+        }
     }
 
     endFrame(pRenderContext, renderData);
