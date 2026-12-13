@@ -1,5 +1,21 @@
 add_plugin(PathTracer)
 
+# Core library so other plugins (e.g. NeuralIncidentRadianceCache) can subclass PathTracer.
+add_library(PathTracerCore STATIC
+    PathTracer.cpp
+    PathTracer.h
+)
+target_link_libraries(PathTracerCore
+    PUBLIC
+        Falcor
+    PRIVATE
+        ReSTIRPathTracing
+        LightTileResampling
+)
+target_include_directories(PathTracerCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
+target_compile_definitions(PathTracer PRIVATE PATH_TRACER_PLUGIN)
+
 target_sources(PathTracer PRIVATE
     ColorType.slang
     GeneratePaths.cs.slang
@@ -9,8 +25,6 @@ target_sources(PathTracer PRIVATE
     Params.slang
     PathState.slang
     PathTracer.slang
-    PathTracer.cpp
-    PathTracer.h
     PathTracerNRD.slang
     PathTracerUtils.slang
     ReflectTypes.cs.slang
@@ -29,6 +43,7 @@ target_source_group(PathTracer "RenderPasses")
 
 target_link_libraries(PathTracer
     PRIVATE
+        PathTracerCore
         ReSTIRPathTracing
         LightTileResampling
 )
