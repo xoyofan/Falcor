@@ -673,13 +673,14 @@ void PathTracer::execute(RenderContext* pRenderContext, const RenderData& render
         tv["gGradFixed"] = mNIRCGradFixed;
         tv["Params"]["gBbMin"] = float3(-100.f);
         tv["Params"]["gBbMax"] = float3(100.f);
-        tv["Params"]["gLr"] = 1e-3f;
+        const float nircLr = std::getenv("FALCOR_NIRC_LR") ? (float)std::atof(std::getenv("FALCOR_NIRC_LR")) : 1e-3f;
+        tv["Params"]["gLr"] = nircLr;
         mNIRCTrainPass->execute(pRenderContext, uint3(1024, 1, 1));
 
         auto uv = mNIRCUpdatePass->getRootVar();
         uv["gWeights"] = mNIRCWeights;
         uv["gGradFixed"] = mNIRCGradFixed;
-        uv["Params"]["gLr"] = 1e-3f;
+        uv["Params"]["gLr"] = nircLr;
         mNIRCUpdatePass->execute(pRenderContext, uint3(35, 1, 1));
     }
 
