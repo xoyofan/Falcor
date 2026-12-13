@@ -109,6 +109,8 @@ private:
     ref<Texture> mInternalResidual;
     ref<Texture> mInternalTruth;
     ref<Texture> mInternalRoughness;
+    ref<Texture> mInternalNormal;
+    ref<Texture> mInternalView;
     ref<Texture> mInternalCount;
     ref<Texture> mInternalCacheVis;
     ref<Texture> mInternalTruthVis;

@@ -9,6 +9,8 @@
 
 Texture2D<float4> gTruth;
 Texture2D<float4> gRoughness;
+Texture2D<float4> gNormal;
+Texture2D<float4> gViewDir;
 RWTexture2D<float4> gResidualAccum; ///< rgb = accumulated truth, a = sample count.
 RWTexture2D<float4> gCountOut;      ///< debug: r = previous count, g = new count.
 RWTexture2D<float4> gCacheVis;      ///< debug: tone-mapped cache estimate.
@@ -33,20 +35,22 @@ cbuffer Params
     uint gResidualBudget;
     uint gRelativeLoss;
     uint gHasRoughness;
+    uint gHasSpec;
 };
 
 static const uint kHidden = 8;
-static const uint kNumParams = kHidden * 3 + kHidden + 3 * kHidden + 3;
+static const uint kInputDim = 5; // uv.xy, roughness, reflection dir.xy
+static const uint kNumParams = kHidden * kInputDim + kHidden + 3 * kHidden + 3;
 
 groupshared float sGrad[kNumParams * 64];
 
-void evalNetwork(float3 x, out float z[kHidden], out float h[kHidden], out float3 y)
+void evalNetwork(float x[kInputDim], out float z[kHidden], out float h[kHidden], out float3 y)
 {
     for (uint j = 0; j < kHidden; ++j)
     {
-        float v = gWeightsIn[kHidden * 3 + j];
-        for (uint i = 0; i < 3; ++i)
-            v += gWeightsIn[j * 3 + i] * x[i];
+        float v = gWeightsIn[kHidden * kInputDim + j];
+        for (uint i = 0; i < kInputDim; ++i)
+            v += gWeightsIn[j * kInputDim + i] * x[i];
         z[j] = v;
         h[j] = max(v, 0.f);
     }
@@ -87,7 +91,13 @@ void main(uint3 tid : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 
     if (all(tid.xy < gResolution))
     {
         float2 uv = (float2(tid.xy) + 0.5f) / float2(gResolution);
-        float3 x = float3(uv, gHasRoughness != 0 ? gRoughness[tid.xy].x : 0.5f);
+        float x[kInputDim];
+        x[0] = uv.x;
+        x[1] = uv.y;
+        x[2] = gHasRoughness != 0 ? gRoughness[tid.xy].x : 0.5f;
+        float3 refl = reflect(normalize(gViewDir[tid.xy].xyz), normalize(gNormal[tid.xy].xyz));
+        x[3] = gHasSpec != 0 ? refl.x : 0.f;
+        x[4] = gHasSpec != 0 ? refl.y : 0.f;
 
         float z[kHidden];
         float h[kHidden];
@@ -129,9 +139,9 @@ void main(uint3 tid : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 
                          + gWeightsIn[o + 1 * kHidden + j] * delta.y
                          + gWeightsIn[o + 2 * kHidden + j] * delta.z;
                 float dz = (z[j] > 0.f) ? dh : 0.f;
-                for (uint k = 0; k < 3; ++k)
-                    sGrad[(j * 3 + k) * 64 + t] = dz * x[k];
-                sGrad[(kHidden * 3 + j) * 64 + t] = dz;
+                for (uint k = 0; k < kInputDim; ++k)
+                    sGrad[(j * kInputDim + k) * 64 + t] = dz * x[k];
+                sGrad[(kHidden * kInputDim + j) * 64 + t] = dz;
                 sGrad[(o + 0 * kHidden + j) * 64 + t] = delta.x * h[j];
                 sGrad[(o + 1 * kHidden + j) * 64 + t] = delta.y * h[j];
                 sGrad[(o + 2 * kHidden + j) * 64 + t] = delta.z * h[j];

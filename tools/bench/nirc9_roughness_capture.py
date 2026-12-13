@@ -23,6 +23,8 @@ def graph():
     g.addEdge("VBufferRT.vbuffer", "PathTracer.vbuffer")
     g.addEdge("PathTracer.color", "NIRC.truth")
     g.addEdge("GBufferRT.specRough", "NIRC.roughness")
+    g.addEdge("GBufferRT.normW", "NIRC.normalW")
+    g.addEdge("GBufferRT.viewW", "NIRC.viewW")
     g.addEdge("NIRC.color", "ToneMapper.src")
     g.markOutput("ToneMapper.dst")
     g.markOutput("NIRC.cacheVis")

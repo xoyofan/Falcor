@@ -34,6 +34,8 @@ namespace
 const char kInputVBuffer[] = "vbuffer";
 const char kInputTruth[] = "truth";
 const char kInputRoughness[] = "roughness";
+const char kInputNormal[] = "normalW";
+const char kInputView[] = "viewW";
 const char kOutputColor[] = "color";
 const char kOutputCache[] = "cache";
 const char kOutputResidual[] = "residual";
@@ -50,7 +52,7 @@ const char kLearningRate[] = "learningRate";
 const char kRelativeLoss[] = "relativeLoss";
 
 constexpr uint32_t kHiddenSize = 8;
-constexpr uint32_t kWeightCount = kHiddenSize * 3 + kHiddenSize + 3 * kHiddenSize + 3;
+constexpr uint32_t kWeightCount = kHiddenSize * 5 + kHiddenSize + 3 * kHiddenSize + 3;
 
 void regNIRCPass(pybind11::module& m)
 {
@@ -150,6 +152,10 @@ RenderPassReflection NeuralIncidentRadianceCache::reflect(const CompileData& com
         .format(ResourceFormat::RGBA32Float)
         .flags(RenderPassReflection::Field::Flags::Optional);
     r.addInput(kInputRoughness, "Roughness (x) used as an extra cache input (optional)")
+        .flags(RenderPassReflection::Field::Flags::Optional);
+    r.addInput(kInputNormal, "World-space normal used for the reflection direction (optional)")
+        .flags(RenderPassReflection::Field::Flags::Optional);
+    r.addInput(kInputView, "View direction used for the reflection direction (optional)")
         .flags(RenderPassReflection::Field::Flags::Optional);
     r.addOutput(kOutputColor, "Two-Level MC estimate (cache + residual)").format(ResourceFormat::RGBA32Float);
     r.addOutput(kOutputCache, "Level 1 neural cache estimate g_theta(x)")
@@ -270,6 +276,20 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
             mInternalRoughness = mpDevice->createTexture2D(1, 1, ResourceFormat::RGBA32Float);
         pRoughness = mInternalRoughness;
     }
+    ref<Texture> pNormal = renderData.getTexture(kInputNormal);
+    if (!pNormal)
+    {
+        if (!mInternalNormal)
+            mInternalNormal = mpDevice->createTexture2D(1, 1, ResourceFormat::RGBA32Float);
+        pNormal = mInternalNormal;
+    }
+    ref<Texture> pView = renderData.getTexture(kInputView);
+    if (!pView)
+    {
+        if (!mInternalView)
+            mInternalView = mpDevice->createTexture2D(1, 1, ResourceFormat::RGBA32Float);
+        pView = mInternalView;
+    }
 
     const bool training = mSettings.enabled && (mTrainFrameCounter % mSettings.trainInterval) == 0;
     const uint32_t nextWeights = 1 - mCurrentWeights;
@@ -292,6 +312,8 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     var["gResidualOut"] = pResidual;
     var["gTruth"] = pTruth;
     var["gRoughness"] = pRoughness;
+    var["gNormal"] = pNormal;
+    var["gViewDir"] = pView;
     var["gResidualAccum"] = mResidualAccum;
     var["gCountOut"] = pCount;
     var["gCacheVis"] = pCacheVis;
@@ -309,6 +331,7 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     var["Params"]["gResidualBudget"] = std::max(1u, mSettings.residualSamples);
     var["Params"]["gRelativeLoss"] = mSettings.relativeLoss ? 1u : 0u;
     var["Params"]["gHasRoughness"] = renderData.getTexture(kInputRoughness) ? 1u : 0u;
+    var["Params"]["gHasSpec"] = (renderData.getTexture(kInputNormal) && renderData.getTexture(kInputView)) ? 1u : 0u;
     mpCachePass->execute(pRenderContext, uint3(width, height, 1));
 
     if (training)
