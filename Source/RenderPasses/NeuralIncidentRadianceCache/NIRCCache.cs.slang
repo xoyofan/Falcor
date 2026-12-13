@@ -14,7 +14,8 @@ Texture2D<float4> gRoughness;
 Texture2D<float4> gNormal;
 Texture2D<float4> gViewDir;
 Texture2D<uint4> gVBuffer;
-StructuredBuffer<float> gMeshFeatures;
+RWStructuredBuffer<float> gMeshFeatures;
+RWStructuredBuffer<int> gFeatureGradients;
 RWTexture2D<float4> gResidualAccum; ///< rgb = accumulated truth, a = sample count.
 RWTexture2D<float4> gCountOut;      ///< debug: r = previous count, g = new count.
 RWTexture2D<float4> gCacheVis;      ///< debug: tone-mapped cache estimate.
@@ -42,6 +43,7 @@ cbuffer Params
     uint gHasSpec;
     uint gHasVBuffer;
     uint gFeatureCount;
+    float gFeatureLearningRate;
 };
 
 static const uint kHidden = 8;
@@ -104,12 +106,13 @@ void main(uint3 tid : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 
         float3 refl = reflect(normalize(gViewDir[tid.xy].xyz), normalize(gNormal[tid.xy].xyz));
         x[3] = gHasSpec != 0 ? refl.x : 0.f;
         x[4] = gHasSpec != 0 ? refl.y : 0.f;
+        uint hitPrim = 0;
         if (gHasVBuffer != 0)
         {
             HitInfo hit = HitInfo(gVBuffer[tid.xy]);
-            uint prim = hit.getPrimitiveIndex();
+            hitPrim = hit.getPrimitiveIndex();
             for (uint k = 0; k < 4; ++k)
-                x[5 + k] = gMeshFeatures[(prim * 4 + k) % gFeatureCount];
+                x[5 + k] = gMeshFeatures[(hitPrim * 4 + k) % gFeatureCount];
         }
         else
         {
@@ -151,12 +154,17 @@ void main(uint3 tid : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 
                 : 2.f * err / float(gNumPixels);
             const uint o = kHidden * 3 + kHidden;
 
+            float df0 = 0.f, df1 = 0.f, df2 = 0.f, df3 = 0.f;
             for (uint j = 0; j < kHidden; ++j)
             {
                 float dh = gWeightsIn[o + 0 * kHidden + j] * delta.x
                          + gWeightsIn[o + 1 * kHidden + j] * delta.y
                          + gWeightsIn[o + 2 * kHidden + j] * delta.z;
                 float dz = (z[j] > 0.f) ? dh : 0.f;
+                df0 += dz * gWeightsIn[j * kInputDim + 5];
+                df1 += dz * gWeightsIn[j * kInputDim + 6];
+                df2 += dz * gWeightsIn[j * kInputDim + 7];
+                df3 += dz * gWeightsIn[j * kInputDim + 8];
                 for (uint k = 0; k < kInputDim; ++k)
                     sGrad[(j * kInputDim + k) * 64 + t] = dz * x[k];
                 sGrad[(kHidden * kInputDim + j) * 64 + t] = dz;
@@ -168,6 +176,16 @@ void main(uint3 tid : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 
             sGrad[(b2 + 0) * 64 + t] = delta.x;
             sGrad[(b2 + 1) * 64 + t] = delta.y;
             sGrad[(b2 + 2) * 64 + t] = delta.z;
+
+            if (gHasVBuffer != 0)
+            {
+                const int scale = 100000;
+                uint fi = (hitPrim * 4) % gFeatureCount;
+                InterlockedAdd(gFeatureGradients[fi + 0], int(df0 * scale));
+                InterlockedAdd(gFeatureGradients[fi + 1], int(df1 * scale));
+                InterlockedAdd(gFeatureGradients[fi + 2], int(df2 * scale));
+                InterlockedAdd(gFeatureGradients[fi + 3], int(df3 * scale));
+            }
         }
     }
     GroupMemoryBarrierWithGroupSync();
@@ -219,5 +237,15 @@ void update(uint3 gtid : SV_GroupThreadID)
         for (uint l = 0; l < 4; ++l)
             sum += sSum[t * 4 + l];
         gWeightsOut[t] = gWeightsIn[t] - gLearningRate * sum;
+    }
+
+    for (uint fi = t; fi < gFeatureCount; fi += 256)
+    {
+        int gi = gFeatureGradients[fi];
+        if (gi != 0)
+        {
+            gMeshFeatures[fi] = max(0.f, gMeshFeatures[fi] - gFeatureLearningRate * float(gi) / 100000.f);
+            gFeatureGradients[fi] = 0;
+        }
     }
 }

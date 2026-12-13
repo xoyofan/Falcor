@@ -114,6 +114,7 @@ private:
     ref<Texture> mInternalView;
     ref<Texture> mInternalVBuffer;
     ref<Buffer> mMeshFeatures;
+    ref<Buffer> mFeatureGradients;
     ref<Scene> mpScene;
     ref<Texture> mInternalCount;
     ref<Texture> mInternalCacheVis;

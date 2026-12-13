@@ -116,7 +116,13 @@ void NeuralIncidentRadianceCache::createWeights()
     }
     mMeshFeatures = mpDevice->createStructuredBuffer(
         sizeof(float), kMeshFeatureCount * 4,
-        ResourceBindFlags::ShaderResource, MemoryType::DeviceLocal, features.data());
+        ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess,
+        MemoryType::DeviceLocal, features.data());
+    std::vector<int> zeroGradients(kMeshFeatureCount * 4, 0);
+    mFeatureGradients = mpDevice->createStructuredBuffer(
+        sizeof(int), kMeshFeatureCount * 4,
+        ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess,
+        MemoryType::DeviceLocal, zeroGradients.data());
 }
 
 void NeuralIncidentRadianceCache::parseProperties(const Properties& props)
@@ -341,6 +347,7 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     var["gViewDir"] = pView;
     var["gVBuffer"] = pVBuffer;
     var["gMeshFeatures"] = mMeshFeatures;
+    var["gFeatureGradients"] = mFeatureGradients;
     var["gResidualAccum"] = mResidualAccum;
     var["gCountOut"] = pCount;
     var["gCacheVis"] = pCacheVis;
@@ -361,6 +368,7 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     var["Params"]["gHasSpec"] = (renderData.getTexture(kInputNormal) && renderData.getTexture(kInputView)) ? 1u : 0u;
     var["Params"]["gHasVBuffer"] = renderData.getTexture(kInputVBuffer) ? 1u : 0u;
     var["Params"]["gFeatureCount"] = kMeshFeatureCount * 4;
+    var["Params"]["gFeatureLearningRate"] = mSettings.learningRate;
     mpCachePass->execute(pRenderContext, uint3(width, height, 1));
 
     if (training)
@@ -371,6 +379,10 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
         up["gGroupGradients"] = mGroupGradients;
         up["Params"]["gLearningRate"] = mSettings.learningRate;
         up["Params"]["gNumGroups"] = groupCount;
+        up["gMeshFeatures"] = mMeshFeatures;
+        up["gFeatureGradients"] = mFeatureGradients;
+        up["Params"]["gFeatureCount"] = kMeshFeatureCount * 4;
+        up["Params"]["gFeatureLearningRate"] = mSettings.learningRate;
         mpUpdatePass->execute(pRenderContext, uint3(1, 1, 1));
         mCurrentWeights = nextWeights;
     }
