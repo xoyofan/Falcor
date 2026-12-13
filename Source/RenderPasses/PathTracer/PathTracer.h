@@ -84,6 +84,10 @@ public:
 
     void reset();
 
+    /** Set a guide texture from a subclass. Takes precedence over the guideParams graph input.
+     */
+    void setExternalGuide(ref<Texture> pGuide) { mpExternalGuide = pGuide; }
+
     static void registerBindings(pybind11::module& m);
 
 private:
@@ -249,6 +253,7 @@ private:
 
     ref<Texture> mpSampleOffset;   ///< Output offset into per-sample buffers to where the samples for each pixel are stored (the offset is
     ref<Texture> mpDummyGuide;     ///< Zero guide texture bound when the optional guideParams input is absent.
+    ref<Texture> mpExternalGuide;  ///< Guide texture set by a subclass (takes precedence over the graph input).
                                    ///< relative the start of the tile). Only used with non-fixed sample count.
     ref<Buffer> mpSampleColor;     ///< Compact per-sample color buffer. This is used only if spp > 1.
     ref<Buffer> mpSampleGuideData; ///< Compact per-sample denoiser guide data.

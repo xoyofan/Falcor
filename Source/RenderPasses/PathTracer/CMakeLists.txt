@@ -14,9 +14,8 @@ target_link_libraries(PathTracerCore
 )
 target_include_directories(PathTracerCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
-target_compile_definitions(PathTracer PRIVATE PATH_TRACER_PLUGIN)
-
 target_sources(PathTracer PRIVATE
+    PathTracerPlugin.cpp
     ColorType.slang
     GeneratePaths.cs.slang
     GuideData.slang

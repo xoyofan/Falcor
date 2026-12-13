@@ -234,12 +234,7 @@ uint32_t getTracePassMaxPayloadSize(PathTracer::TracePassMode mode, bool useReST
 }
 } // namespace
 
-extern "C" FALCOR_API_EXPORT void registerPlugin(Falcor::PluginRegistry& registry)
-{
-    registry.registerClass<RenderPass, PathTracer>();
-    ScriptBindings::registerBinding(PathTracer::registerBindings);
-    ScriptBindings::registerBinding(ReSTIRPathTracing::scriptBindings);
-}
+// Plugin registration lives in PathTracerPlugin.cpp so that PathTracerCore stays plugin-agnostic.
 
 void PathTracer::registerBindings(pybind11::module& m)
 {
@@ -1800,7 +1795,7 @@ void PathTracer::resolveReSTIRPTPass(RenderContext* pRenderContext, const Render
     var["vbuffer"] = renderData.getTexture(kInputVBuffer);
     var["motionVectors"] = renderData.getTexture(kInputMotionVectors);
     {
-        ref<Texture> pGuideParams = renderData.getTexture(kInputGuideParams);
+        ref<Texture> pGuideParams = mpExternalGuide ? mpExternalGuide : renderData.getTexture(kInputGuideParams);
         if (!pGuideParams)
         {
             if (!mpDummyGuide)
