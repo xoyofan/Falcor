@@ -97,6 +97,7 @@ public:
 private:
     void parseProperties(const Properties& props);
     void createWeights();
+    void runVmfGpuTest(RenderContext* pRenderContext);
 
     Settings mSettings;
 
@@ -115,6 +116,9 @@ private:
     ref<Texture> mInternalVBuffer;
     ref<Buffer> mMeshFeatures;
     ref<Buffer> mFeatureGradients;
+    ref<ComputePass> mpVmfTestPass;
+    ref<Buffer> mVmfHistogram;
+    ref<Buffer> mVmfReadback;
     ref<Scene> mpScene;
     ref<Texture> mInternalCount;
     ref<Texture> mInternalCacheVis;

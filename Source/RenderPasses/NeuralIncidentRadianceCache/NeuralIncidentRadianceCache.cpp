@@ -127,6 +127,54 @@ void NeuralIncidentRadianceCache::createWeights()
         MemoryType::DeviceLocal, zeroGradients.data());
 }
 
+void NeuralIncidentRadianceCache::runVmfGpuTest(RenderContext* pRenderContext)
+{
+    constexpr uint32_t kBins = 64;
+    constexpr uint32_t kSamples = 65536;
+    if (!mpVmfTestPass)
+        mpVmfTestPass = ComputePass::create(
+            mpDevice, "RenderPasses/NeuralIncidentRadianceCache/NIRCSample.cs.slang", "main");
+    std::vector<uint32_t> zeros(kBins, 0);
+    mVmfHistogram = mpDevice->createStructuredBuffer(
+        sizeof(uint32_t), kBins,
+        ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess,
+        MemoryType::DeviceLocal, zeros.data());
+    mVmfReadback = mpDevice->createStructuredBuffer(
+        sizeof(uint32_t), kBins, ResourceBindFlags::None, MemoryType::ReadBack, nullptr);
+    float kappa = 5.f;
+    if (const char* s = std::getenv("FALCOR_VMF_KAPPA"))
+        kappa = (float)std::atof(s);
+
+    auto var = mpVmfTestPass->getRootVar();
+    var["gHistogram"] = mVmfHistogram;
+    var["Params"]["gMu"] = float3(0.379f, -0.506f, 0.632f);
+    var["Params"]["gKappa"] = kappa;
+    var["Params"]["gNumSamples"] = kSamples;
+    var["Params"]["gSeed"] = 1234u;
+    var["Params"]["gNumBins"] = kBins;
+    mpVmfTestPass->execute(pRenderContext, uint3(kSamples, 1, 1));
+
+    pRenderContext->copyResource(mVmfReadback.get(), mVmfHistogram.get());
+    pRenderContext->submit(true);
+    const uint32_t* hist = (const uint32_t*)mVmfReadback->map();
+    const double eK = std::exp(double(kappa));
+    const double eNegK = std::exp(-double(kappa));
+    auto cdf = [&](double w) { return (std::exp(kappa * w) - eNegK) / (eK - eNegK); };
+    double chi2 = 0.0;
+    uint32_t total = 0;
+    for (uint32_t b = 0; b < kBins; ++b)
+    {
+        const double w0 = -1.0 + 2.0 * b / kBins;
+        const double w1 = -1.0 + 2.0 * (b + 1) / kBins;
+        const double expected = double(kSamples) * (cdf(w1) - cdf(w0));
+        const double diff = double(hist[b]) - expected;
+        chi2 += diff * diff / expected;
+        total += hist[b];
+    }
+    mVmfReadback->unmap();
+    logInfo("vMF GPU test: kappa={} samples={} chi2={} dof={}", kappa, total, chi2, kBins - 1);
+}
+
 void NeuralIncidentRadianceCache::parseProperties(const Properties& props)
 {
     for (const auto& [key, value] : props)
@@ -212,6 +260,12 @@ void NeuralIncidentRadianceCache::compile(RenderContext* pRenderContext, const C
 
 void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const RenderData& renderData)
 {
+    static uint32_t sVmfTestFrame = 0;
+    if (std::getenv("FALCOR_VMF_GPU_TEST") && sVmfTestFrame++ == 1)
+    {
+        runVmfGpuTest(pRenderContext);
+        return;
+    }
     const auto& pColor = renderData.getTexture(kOutputColor);
     if (!pColor)
         return;
