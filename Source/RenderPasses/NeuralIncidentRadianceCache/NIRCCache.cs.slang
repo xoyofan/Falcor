@@ -179,7 +179,7 @@ void main(uint3 tid : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 
 
             if (gHasVBuffer != 0)
             {
-                const int scale = 100000;
+                const int scale = 10000000;
                 uint fi = (hitPrim * 4) % gFeatureCount;
                 InterlockedAdd(gFeatureGradients[fi + 0], int(df0 * scale));
                 InterlockedAdd(gFeatureGradients[fi + 1], int(df1 * scale));
@@ -244,7 +244,7 @@ void update(uint3 gtid : SV_GroupThreadID)
         int gi = gFeatureGradients[fi];
         if (gi != 0)
         {
-            gMeshFeatures[fi] = max(0.f, gMeshFeatures[fi] - gFeatureLearningRate * float(gi) / 100000.f);
+            gMeshFeatures[fi] = max(0.f, gMeshFeatures[fi] - gFeatureLearningRate * float(gi) / 10000000.f);
             gFeatureGradients[fi] = 0;
         }
     }
