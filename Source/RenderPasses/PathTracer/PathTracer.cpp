@@ -1807,6 +1807,20 @@ void PathTracer::resolveReSTIRPTPass(RenderContext* pRenderContext, const Render
         }
         var["guideParams"] = pGuideParams;
     }
+    if (!mNIRCSamples)
+    {
+        mNIRCSamples = mpDevice->createStructuredBuffer(
+            sizeof(float), 1048576u * 12u,
+            ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess,
+            MemoryType::DeviceLocal, nullptr);
+        const uint32_t zero = 0;
+        mNIRCCounter = mpDevice->createBuffer(
+            sizeof(uint32_t),
+            ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess,
+            MemoryType::DeviceLocal, &zero);
+    }
+    var["gNIRCSamples"] = mNIRCSamples;
+    var["gNIRCCounter"] = mNIRCCounter;
 
     mpReSTIRPathTracing->setShaderVarForDuplicationMap(var);
     var["outDuplicationMap"] = renderData.getTexture(kOutputDuplicationMap);

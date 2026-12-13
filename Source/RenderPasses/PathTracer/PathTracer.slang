@@ -70,6 +70,17 @@ interface IVisibilityQuery
     This implements the high-level path tracing logic and is shared among
     different scheduling implementations.
 */
+struct NIRCSample
+{
+    float3 posW;
+    float3 wo;
+    float3 thp;
+    float3 normal;
+};
+
+RWStructuredBuffer<NIRCSample> gNIRCSamples;
+RWStructuredBuffer<uint> gNIRCCounter;
+
 struct PathTracer
 {
     PathTracerParams params; ///< Runtime parameters.
@@ -447,6 +458,21 @@ struct PathTracer
 
         if (valid)
             valid = generateScatterRay(result, sd, mi, path);
+
+        if (valid)
+        {
+            uint sampleIdx;
+            InterlockedAdd(gNIRCCounter[0], 1u, sampleIdx);
+            if (sampleIdx < 1048576u)
+            {
+                NIRCSample s;
+                s.posW = sd.posW;
+                s.wo = result.wo;
+                s.thp = result.weight;
+                s.normal = sd.frame.N;
+                gNIRCSamples[sampleIdx] = s;
+            }
+        }
 
         // Ignore valid on purpose for now.
         if (kOutputNRDData)
