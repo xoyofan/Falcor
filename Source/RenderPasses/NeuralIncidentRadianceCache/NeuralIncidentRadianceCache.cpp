@@ -367,7 +367,9 @@ void NeuralIncidentRadianceCache::execute(RenderContext* pRenderContext, const R
     if (!pVisOut)
     {
         if (!mInternalVisOut)
-            mInternalVisOut = mpDevice->createTexture2D(1, 1, ResourceFormat::RGBA8Unorm);
+            mInternalVisOut = mpDevice->createTexture2D(
+                1, 1, ResourceFormat::RGBA8Unorm, 1, 1, nullptr,
+                ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess);
         pVisOut = mInternalVisOut;
     }
     ref<Texture> pTruth = renderData.getTexture(kInputTruth);

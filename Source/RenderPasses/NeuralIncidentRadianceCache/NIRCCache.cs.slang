@@ -142,18 +142,7 @@ void main(uint3 tid : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 
         float3 refl = reflect(normalize(gViewDir[tid.xy].xyz), normalize(gNormal[tid.xy].xyz));
         x[3] = gHasSpec != 0 ? refl.x : 0.f;
         x[4] = gHasSpec != 0 ? refl.y : 0.f;
-        if (gHasPos != 0 && gHasSpec != 0)
-        {
-            const uint idx = tid.x + tid.y * gResolution.x;
-            const float3 origin = gPosW[tid.xy].xyz + normalize(gNormal[tid.xy].xyz) * 1e-3f;
-            const float kappa = max(gSampleKappa, 1e-3f);
-            float pdf;
-            const float3 dir = sampleVmf(normalize(refl), kappa, float2(uniform01(idx, 1), uniform01(idx, 2)), pdf);
-            Ray ray = Ray(origin, dir, 0.f, 1e27f);
-            SceneRayQuery<0> rayQuery;
-            const bool visible = rayQuery.traceVisibilityRay(ray);
-            gVisOut[tid.xy] = float4(visible ? 1.f : 0.f, clamp(pdf * 0.1f, 0.f, 1.f), 0.f, 1.f);
-        }
+        // The cache-derived visibility sample is traced after the cache estimate.
         uint hitPrim = 0;
         if (gHasVBuffer != 0)
         {
@@ -192,6 +181,22 @@ void main(uint3 tid : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 
         gTruthVis[tid.xy] = float4(truth / (1.f + truth), 1.f);
         // Two-Level Monte Carlo: cache estimate + residual estimate.
         gOutput[tid.xy] = float4(cache + residual, 1.f);
+
+        if (gHasPos != 0 && gHasSpec != 0)
+        {
+            const uint idx = tid.x + tid.y * gResolution.x;
+            const float3 origin = gPosW[tid.xy].xyz + normalize(gNormal[tid.xy].xyz) * 1e-3f;
+            // Derive the guiding vMF from the neural cache instead of the fixed reflection lobe.
+            const float lum = dot(cache, float3(0.2126f, 0.7152f, 0.0722f));
+            const float3 mu = normalize(cache * 2.f - 1.f + 1e-3f);
+            const float kappa = max(10.f * clamp(lum, 0.05f, 1.f), 1e-3f);
+            float pdf;
+            const float3 dir = sampleVmf(mu, kappa, float2(uniform01(idx, 1), uniform01(idx, 2)), pdf);
+            Ray ray = Ray(origin, dir, 0.f, 1e27f);
+            SceneRayQuery<0> rayQuery;
+            const bool visible = rayQuery.traceVisibilityRay(ray);
+            gVisOut[tid.xy] = float4(visible ? 1.f : 0.f, clamp(pdf * 0.1f, 0.f, 1.f), 0.f, 1.f);
+        }
 
         if (gTrain != 0)
         {
