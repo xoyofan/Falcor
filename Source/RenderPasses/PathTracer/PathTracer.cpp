@@ -1779,6 +1779,35 @@ void PathTracer::tracePass(RenderContext* pRenderContext, const RenderData& rend
     // Bind the path tracer.
     var["gPathTracer"] = mpPathTracerBlock;
 
+    // NIRC guide texture and training sample buffers.
+    {
+        ref<Texture> pGuideParams = mpExternalGuide ? mpExternalGuide : renderData.getTexture(kInputGuideParams);
+        if (!pGuideParams)
+        {
+            if (!mpDummyGuide)
+            {
+                const float4 zero = float4(0.f);
+                mpDummyGuide = mpDevice->createTexture2D(1, 1, ResourceFormat::RGBA32Float, 1, 1, &zero);
+            }
+            pGuideParams = mpDummyGuide;
+        }
+        var["gPathTracer"]["guideParams"] = pGuideParams;
+    }
+    if (!mNIRCSamples)
+    {
+        mNIRCSamples = mpDevice->createStructuredBuffer(
+            sizeof(float), 1048576u * 12u,
+            ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess,
+            MemoryType::DeviceLocal, nullptr);
+        const uint32_t zero = 0;
+        mNIRCCounter = mpDevice->createBuffer(
+            sizeof(uint32_t),
+            ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess,
+            MemoryType::DeviceLocal, &zero);
+    }
+    var["gNIRCSamples"] = mNIRCSamples;
+    var["gNIRCCounter"] = mNIRCCounter;
+
     // Override vbuffer for ReSTIR PT film/lens sample (use randomized VBuffer for non-delta passes).
     if (mpReSTIRPathTracing && mStaticParams.useReSTIRPT)
     {
@@ -1806,33 +1835,7 @@ void PathTracer::resolveReSTIRPTPass(RenderContext* pRenderContext, const Render
     var["outputColor"] = renderData.getTexture(kOutputColor);
     var["vbuffer"] = renderData.getTexture(kInputVBuffer);
     var["motionVectors"] = renderData.getTexture(kInputMotionVectors);
-    {
-        ref<Texture> pGuideParams = mpExternalGuide ? mpExternalGuide : renderData.getTexture(kInputGuideParams);
-        if (!pGuideParams)
-        {
-            if (!mpDummyGuide)
-            {
-                const float4 zero = float4(0.f);
-                mpDummyGuide = mpDevice->createTexture2D(1, 1, ResourceFormat::RGBA32Float, 1, 1, &zero);
-            }
-            pGuideParams = mpDummyGuide;
-        }
-        var["guideParams"] = pGuideParams;
-    }
-    if (!mNIRCSamples)
-    {
-        mNIRCSamples = mpDevice->createStructuredBuffer(
-            sizeof(float), 1048576u * 12u,
-            ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess,
-            MemoryType::DeviceLocal, nullptr);
-        const uint32_t zero = 0;
-        mNIRCCounter = mpDevice->createBuffer(
-            sizeof(uint32_t),
-            ResourceBindFlags::ShaderResource | ResourceBindFlags::UnorderedAccess,
-            MemoryType::DeviceLocal, &zero);
-    }
-    var["gNIRCSamples"] = mNIRCSamples;
-    var["gNIRCCounter"] = mNIRCCounter;
+    // NIRC guide and sample buffers are bound in tracePass.
 
     mpReSTIRPathTracing->setShaderVarForDuplicationMap(var);
     var["outDuplicationMap"] = renderData.getTexture(kOutputDuplicationMap);
