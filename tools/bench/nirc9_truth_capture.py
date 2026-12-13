@@ -15,7 +15,7 @@ def render_graph():
     g = RenderGraph("NIRCTruth")
     vbuffer = createPass("VBufferRT", {})
     g.addPass(vbuffer, "VBufferRT")
-    path_tracer = createPass("PathTracer", {})
+    path_tracer = createPass("PathTracer", {"useNEE": os.environ.get("BENCH_NEE", "1") == "1"})
     g.addPass(path_tracer, "PathTracer")
     nirc = createPass(
         "NeuralIncidentRadianceCache",
