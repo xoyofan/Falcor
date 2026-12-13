@@ -160,3 +160,4 @@ GATE 式编码（网格表面特征）与完整高光参数化（反射方向 + 
 ## 15. GATE 编码评估（未实施）
 GATE 需要把特征存储在三角网格表面并按命中点查询；当前 NIRC pass 的输入是屏幕空间（uv / roughness / 反射方向），没有网格参数化或表面数据结构。忠实实现需要引入网格特征缓冲与命中点映射，属于多日级重构，暂缓。
 已试验的可参考方案（相对损失、粗糙度、反射方向）均未超过基线 20.088 dB，因此当前调优保持不变：绝对损失 + OPT=2。
+进一步核查（GATE 最小实验）：VBuffer 的命中信息解码依赖场景运行时定义的位宽（HIT_INFO_TYPE_BITS / INSTANCE_ID_BITS / PRIMITIVE_INDEX_BITS），而 NIRC pass 没有 setScene，无法可靠解析 primitiveIndex。因此在当前 pass 中做“网格特征缓冲 + 命中点映射”也需要先接入场景，或由外部提供已解码的 surface ID 输入。
